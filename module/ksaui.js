@@ -966,7 +966,7 @@
                 };
                 op.class += '_' + type;
                 op.closeBtn = 1;
-                op.maxHeight = '100%';
+                op.maxHeight = '80%';
                 op.show = function (layer) {
                     layer.find('form').submit(function (e) {
                         e.stop();
@@ -1070,15 +1070,16 @@
      * @param {success/error/info/warning/loading} tps 状态 info=普通 success=成功 error=错误 warning=系统警告 loading=加载中
      * @param {func} callFun 窗口关闭后回调函数
      * @param {number} outTime 关闭时间(秒) 0=一直显示
+     * @param {number} cover layer遮罩值
      * @returns {k.fn.init}
      */
-    $.toast = function (msg, tps, callFun, outTime) {
+    $.toast = function (msg, tps, callFun, outTime, cover) {
         $.toastHide();
-        outTime = typeof (outTime) == 'undefined' ? 2 : outTime;
-        if(msg == 'loading' && !tps){
-            tps == msg;
-            msg = '请稍后...';
+        outTime = outTime == null ? 2 : outTime;
+        cover = cover == null ? 0 : cover;
+        if(tps == 'loading'){
             outTime = 0;
+            cover = 1;
         }
         if (!tps) {
             tps = 'info';
@@ -1088,10 +1089,10 @@
         }
         return $.layer({
             content : msg,
-            pos : 5,
+            pos : 2,
             class : 'ks-Dialog_toast',
             type : tps,
-            cover : tps == 'loading' ? 1 : 2,
+            cover : cover,
             close : callFun,
             outTime : outTime,
             backEvent : false,
@@ -1106,6 +1107,7 @@
             }
         });
     };
+
     $.toastHide = function(){
         //移除所有toast
         $('.ks-layer.ks-Dialog_toast + .ks-layer-cover').remove();
@@ -1407,15 +1409,19 @@
      * @param {func} errfun 请求错误时的回调函数(通讯不畅、非标准API返回等底层级错误返回)
      * @param {string} datatype 请求结果数据格式 (默认json)
      * @param {type} isBflow 是否为数据流（上传文件）
+     * @param {string} contentType 请求方式 GET POST JSON
      * @returns {Boolean}
      */
-    $.API = function (url, postdata, fun, errfun, datatype, isBflow) {
+    $.API = function (url, postdata, fun, errfun, datatype, isBflow, contentType='POST') {
         datatype = datatype ? datatype : 'json';
         url = $.urlAdd(url, {ajax:1});
         fun = fun ? fun : new Function();
         errfun = errfun ? errfun : new Function();
+        if(postdata && contentType == 'GET'){
+            contentType = 'POST';
+        }
         var option = {
-            type : postdata ? 'POST' : 'GET',
+            type : contentType,
             url : url,
             dataType : datatype,
             data : postdata,
@@ -1490,6 +1496,20 @@
         $.ajax(option);
         return false;
     };
+    /**
+     * 发送JSON请求 $.API底层封装
+     * @param url
+     * @param postdata
+     * @param fun
+     * @param errfun
+     * @param datatype
+     * @param isBflow
+     * @returns {Boolean|*}
+     * @constructor
+     */
+    $.APIJSON = function (url, postdata, fun, errfun, datatype, isBflow){
+        return $.API(url, postdata, fun, errfun, datatype, isBflow, 'JSON');
+    }
 
     /**
      * AJAX url 并弹出一个远端内容框
@@ -2751,7 +2771,7 @@
         H += '<ks-form>';
         $.loop(option.field, function (value, key) {
             if (value && $.isObject(value)) {
-                value.value = value.value ? value.value : '';
+                value.value = value.value != null ? value.value : '';
                 value.name = value.name ? value.name : key;
                 value.placeholder = value.placeholder ? value.placeholder : '请输入...';
                 value.style = value.style ? ' style="' + value.style + '"' : '';
@@ -3614,6 +3634,7 @@
                 }
                 //如果在标签属性data-value给定选中值 则处理到内部
                 $.isset(at.value) && t.val(at.value);
+
             }
 
             //如果控件为展开类型 元素存在open属性
@@ -3630,7 +3651,8 @@
                     selectList.prepend(t);
                     t.next().disabled(t.disabled());
                     //绑定一个内部事件 让select表单值改变后通知父级
-                    t.DOMchange('val', function () {
+                    t.change('val', function () {
+
                         var val = $(this).val();
                         selectList.find('ks-list-item').selected(false);
                         val = !$.isArray(val) ? [val] : val;
@@ -3676,8 +3698,10 @@
                         t.next('.ks-select-title').html(_selectText());
                         t.trigger('change'); //手动触发change事件
                     });
+                    t.change(function () {
+                        t.next('.ks-select-title').html(_selectText());
+                    });
                 }
-
             }
 
 

@@ -2596,6 +2596,10 @@ function debugTime(key) {
                 }
             } else if (getType == 'GET') {
                 option.url = $.urlAdd(option.url, option.data);
+            }else if(getType == 'JSON'){
+                headers['Content-Type'] = 'application/json';
+                option.data = JSON.stringify(option.data);
+                getType = 'POST';
             }
 
             var A = new XMLHttpRequest();
@@ -2779,10 +2783,22 @@ function debugTime(key) {
     $.tplDelete = function(){
         Vue.delete.apply(Vue, arguments);
     }
+
     $.tpl = function(Config){
         if(!$.__VUEignoredElements) {
             $.__VUEignoredElements = true;
-            Vue.config.ignoredElements = ['ks-collapse', 'ks-collapse-title', 'ks-card', 'ks-tag', 'ks-card', 'ks-card-title', 'ks-input-group', 'ks-btn', 'ks-tag', 'ks-btn', 'ks-tag', 'ks-btn', 'ks-input-group', 'ks-btn', 'ks-btn', 'ks-card', 'ks-card-title', 'ks-input-group', 'ks-btn', 'ks-form', 'ks-form-item', 'ks-input-group', 'ks-btn', 'ks-input-group', 'ks-btn', 'ks-form-item', 'ks-btn', 'ks-card', 'ks-card-title', 'ks-input-group', 'ks-btn', 'ks-card'];
+            Vue.config.ignoredElements = ['ks-collapse', 'ks-collapse-title', 'ks-card', 'ks-tag', 'ks-card', 'ks-card-title', 'ks-input-group', 'ks-btn', 'ks-tag', 'ks-btn', 'ks-tag', 'ks-btn', 'ks-input-group', 'ks-btn', 'ks-btn', 'ks-card', 'ks-card-title', 'ks-input-group', 'ks-btn', 'ks-form', 'ks-form-item', 'ks-input-group', 'ks-btn', 'ks-input-group', 'ks-btn', 'ks-form-item', 'ks-btn', 'ks-card', 'ks-card-title', 'ks-input-group', 'ks-btn', 'ks-card', 'ks-row', 'ks-col', 'ks-empty', 'ks-page'];
+            // 注册一个全局自定义指令 `v-ks-select`
+            Vue.directive('ks-select', {
+                // 当被绑定的元素插入到 DOM 中时……
+                inserted(el) {
+                },
+                componentUpdated(el, binding, vnode){
+                    if(binding.value != binding.oldValue){
+                        $(el).trigger('input').trigger('change').trigger('KSADOMchange', ['attr.val', binding.value, binding.oldValue]);
+                    }
+                }
+            });
         }
         var originalEL; //原始节点
         var eleIsSript;
@@ -2833,8 +2849,9 @@ function debugTime(key) {
                     str = str.replace('&nbsp;', ' ');
                     return '{{' + str + '}}';
                 });
-
-
+                code = code.replace(/(<select.*?v-model=["'](.*?)["'])/ig, function(){
+                        return arguments[0]+' v-ks-select="'+arguments[2]+'"'
+                    });
                 code = code.replace(/{{(((if|loop)(\s+.*?))|(\/(if|loop)))}}/g, function () {
                     var arg = arguments;
                     if (arg[1].substr(0, 1) === '/') {
@@ -3172,6 +3189,73 @@ function debugTime(key) {
     }
 
     /**
+     * 提取一个循环列表中指定字段 值集合
+     * 用法：
+     *      const [uids, goodsIDs] = loopFieldValue(list, ['uid','goodsID']);
+     *
+     * @param {Array|Object} data 循环列表数据
+     * @param {Array|String} keys 需要提取的字段 key 或 [key1,key2]
+     * @return {Object} 根据keys参数 顺序返回
+     */
+    $.loopFieldValue = function (data=[], keys=[]){
+        var dt = {};
+        if(Array.isArray(data)){
+            data.forEach(value => {
+                if(Array.isArray(keys)){
+                    keys.forEach((v, k) => {
+                        if(value[v]){
+                            dt[k][value[v]] = value[v];
+                        }
+                    });
+                }else if(value[keys]){
+                    dt[value[keys]] = value[keys];
+                }
+            });
+        }else if(typeof data === 'object'){
+            Object.values(data).forEach(value => {
+                if(Array.isArray(keys)){
+                    keys.forEach((v, k) => {
+                        if(value[v]){
+                            dt[k][value[v]] = value[v];
+                        }
+                    });
+                }else if(value[keys]){
+                    dt[value[keys]] = value[keys];
+                }
+            });
+        }
+        return dt;
+    }
+
+    /**
+     * 提取一个数组中的键值对
+     * 用法：
+     *      const uids = ArrayFieldValue(list, 'uid', 'name');
+     *
+     * @param {Array|Object} data 循环列表数据
+     * @param {String} key key对应的字段名
+     * @param {String} valueKey value对应的字段名
+     * @return {Array} 根据key参数 顺序返回
+     */
+    $.ArrayFieldValue = function (data=[], key='', valueKey=''){
+        const dt = {};
+        if(Array.isArray(data)){
+            data.forEach(value => {
+                if(value[key] && value[valueKey]){
+                    dt[value[key]] = value[valueKey];
+                }
+            });
+        }else if(typeof data === 'object'){
+            Object.values(data).forEach(value => {
+                if(value[key] && value[valueKey]){
+                    dt[value[key]] = value[valueKey];
+                }
+            });
+        }
+        return dt;
+    }
+
+    /**
      * 触发一个JS字符串代码
      * 必须通过apply|call触发才能正确调整this指向
      *
@@ -3221,6 +3305,13 @@ function debugTime(key) {
 
     $.requireDir = requireDir;
     $.require = function (srcs, refresh) {
+        if (!arguments.length) {
+            srcs = $.explode(' ', requireScript.getAttribute('module'), '');
+            refresh = requireScript.getAttribute('refresh') !== null;
+            if (!args.length) {
+                return;
+            }
+        }
         if (!$.isArray(srcs)) {
             srcs = $.explode(' ', srcs, '');
         }
@@ -3234,20 +3325,32 @@ function debugTime(key) {
             value = 'module/' + value + (ext ? '' : '.js');
 
             var file = document.createElement(isCSS ? 'link' : 'script');
+            if(refresh){
+                value += '?'+(new Date().getTime())
+            }
             if (isCSS) {
-                if(refresh){
-                    value += '?'+(new Date().getTime())
-                }
                 file.href = requireDir + value;
                 file.type = 'text/css';
                 file.rel = 'stylesheet';
                 $(requireScript).after(file);
             } else {
-                import('./'+value);
+                $.ajax({
+                    url : requireDir + value,
+                    type : 'GET',
+                    async:false,
+                    dataType : 'script',
+                    success : function(res){
+                        file.text = res;
+                        file.type = 'text/javascript';
+
+                        $(requireScript).after(file);
+                        $(file).remove();
+                    }
+                });
             }
         });
     }
     $.require(requireScript.getAttribute('module'), requireScript.getAttribute('refresh') !== undefined);
-    
+
     return $;
 })(document);
