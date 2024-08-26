@@ -3005,7 +3005,9 @@ input[type='number']::-webkit-inner-spin-button {
       width: 20px;
       text-align: center;
     }
-
+    > span {
+      white-space: nowrap;
+    }
     //第一个span后面的span 添加分割斜杠
     > span:first-child ~ span:before {
       content: '/';
@@ -3875,7 +3877,9 @@ ks-input-group {
   }
 
   > .ks-input:not(input):not(ks-btn) {
-    border: 0
+    border: 0;
+    width: 100%;
+    flex: 1;
   }
 
   //非hover focus的所有子元素默认边线
@@ -3906,12 +3910,13 @@ ks-input-group {
   }
 
   /* 所有无class 无style的标签都加上内边距和垂直居中 */
-
-  > *:not([class]):not([style]) {
-    padding: 0 10px;
+  > * {
     display: flex;
     align-items: center; /* 垂直居中 */
     justify-content: center; /* 水平居中，如果需要的话 */
+  }
+  > div:not([class]), > span:not([class]), > i:not([class]) {
+    padding: 0 10px;
   }
 
   > .ks-input {

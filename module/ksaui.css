@@ -2886,6 +2886,9 @@ input[type='number']::-webkit-inner-spin-button {
   width: 20px;
   text-align: center;
 }
+.ks-select .ks-select-title > span {
+  white-space: nowrap;
+}
 .ks-select .ks-select-title > span:first-child ~ span:before {
   content: '/';
   margin: 0 3px;
@@ -3679,6 +3682,8 @@ ks-input-group > .ks-input > textarea {
 }
 ks-input-group > .ks-input:not(input):not(ks-btn) {
   border: 0;
+  width: 100%;
+  flex: 1;
 }
 ks-input-group > *:not(input):not(ks-btn) {
   border: var(--bordercolor) 1px solid;
@@ -3701,13 +3706,17 @@ ks-input-group > *:first-child:not(:hover):not(:focus):not(.a):not([active]):not
 ks-input-group > *:last-child:not(:hover):not(:focus):not(.a):not([active]):not(input) {
   border-left-color: transparent;
 }
-ks-input-group > *:not([class]):not([style]) {
-  padding: 0 10px;
+ks-input-group > * {
   display: flex;
   align-items: center;
   /* 垂直居中 */
   justify-content: center;
   /* 水平居中，如果需要的话 */
+}
+ks-input-group > div:not([class]),
+ks-input-group > span:not([class]),
+ks-input-group > i:not([class]) {
+  padding: 0 10px;
 }
 ks-input-group > .ks-input {
   width: 100%;
