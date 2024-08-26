@@ -3924,6 +3924,7 @@
                 t.before(clearbtn);
                 clearbtn.click(function () {
                     t.val('').focus();
+                    t.trigger('input').trigger('change');
                     clearbtn.active(false);
                 });
                 t.keyup(function () {
