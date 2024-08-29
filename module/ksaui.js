@@ -545,7 +545,8 @@
             //创建DOM
             createDom : function(){
                 var _this = this;
-                var id = $.ZINDEX ++;
+                $.ZINDEX += 10;
+                var id = $.ZINDEX;
                 var dom = '';
                 //关闭按钮
                 if (option.closeBtn) {
@@ -642,7 +643,7 @@
                     if(option.coverClass){
                         option.coverClass = ' '+option.coverClass;
                     }
-                    var cover = $('<div class="ks-layer-cover'+(option.coverClass ? option.coverClass : '')+'" data-layer-key="' + id + '" style="z-index: ' + (id - 1) + '"></div>');
+                    var cover = $('<div class="ks-layer-cover'+(option.coverClass ? option.coverClass : '')+'" data-layer-key="' + id + '" style="z-index: ' + (id - 5) + '"></div>');
                     _this.obj.coverDom = cover[0];
                     cover.css($.arrayMerge({
                         top : 0,
