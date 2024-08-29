@@ -1566,7 +1566,7 @@ function debugTime(key) {
      */
     K.css = function (key, value) {
         var cssNumber = [
-            'animationIterationCount', 'columnCount', 'fillOpacity', 'flexGrow', 'flexShrink', 'fontWeight', 'gridArea', 'gridColumn', 'gridColumnEnd', 'gridColumnStart', 'gridRow', 'gridRowEnd', 'gridRowStart', 'lineHeight', 'opacity', 'order', 'orphans', 'widows', 'zIndex', 'zoom'];
+            'animation-iteration-count', 'column-count', 'fill-opacity', 'flexGrow', 'flex-shrink', 'font-weight', 'grid-area', 'grid-column', 'grid-column-end', 'grid-column-start', 'grid-row', 'grid-row-end', 'grid-row-start', 'line-height', 'opacity', 'order', 'orphans', 'widows', 'z-index', 'zoom'];
         value = value === '' ? null : value;
         var sets, gets = {}, keyIsObj = $.isObject(key), isValue = $.isset(value);
         if (key) {
