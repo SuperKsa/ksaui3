@@ -2767,14 +2767,9 @@
                     if ($.inArray(value.type, ['number', 'text', 'password', 'tel', 'color'])) {
                         value.type = 'ks-'+value.type;
                         delete value.label;
-                        if(value.unit){
-                            H += '<ks-input-group>';
-                        }
+
                         H += $.tag('input', value, '', 1);
-                        if(value.unit){
-                            H += '<i>'+value.unit+'</i>';
-                            H += '</ks-input-group>';
-                        }
+
                         //多行输入框
                     } else if ($.inArray(value.type, ['textarea'])) {
                         value.type = 'ks-'+value.type;
@@ -2881,6 +2876,7 @@
                         H += value.after ? value.after : '';
                         H += '</ks-input-group>';
                     }
+
                     H += '</ks-form-item>';
                 }
             } else if (value && $.isString(value)) {
@@ -3888,11 +3884,8 @@
             t.attr('type', at.type.substr(3));
             if(at.label || at.unit){
                 ks_input_group(t);
-            }else{
-                t.wrap($.tag('label',{type : 'text', class : 'ks-input', 'icon': at.icon, 'style':at.style}));
             }
-
-
+            t.wrap($.tag('label',{type : 'text', class : 'ks-input', 'icon': at.icon, 'style':at.style}));
             (at.icon || at.iconleft) && t.before('<left icon="' + (at.icon || at.iconleft) + '"></left>');
             at.iconright && t.before('<right icon="' + at.iconright + '"></right>');
             if($.isset(at.clear)) {
