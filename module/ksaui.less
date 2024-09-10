@@ -62,9 +62,9 @@ ks-content {
   --background: #ffffff; /*页面背景*/
   --defcolor: #4a4a4a; /*通用主色*/
   --textcolor: #9e9e9e; /*浅色文字*/
-  --highcolor: #4792fb; /*高亮主色 突出*/
+  --highcolor: #3983f7; /*高亮主色 突出*/
   /*== 色系 ==*/
-  --blue: #4792fb; /* 蓝色 blue*/
+  --blue: #3983f7; /* 蓝色 blue*/
   --indigo: #727cf5; /* 靛青色 indigo*/
   --purple: #6b5eae; /* 紫色 purple*/
   --pink: #ff679b; /* 粉色 pink*/
@@ -78,7 +78,7 @@ ks-content {
   --gray: #9e9e9e; /* 灰色 gray*/
   --light: #bec3ca; /* 浅白 light*/
   --black: #474d56; /* 暗色 black*/
-  --primary: #4792fb; /*主色*/
+  --primary: #3983f7; /*主色*/
   --success: #5ab32d; /*成功*/
   --warning: #ea981d; /*警告*/
   --danger: #ff6a5b; /*错误*/
@@ -92,7 +92,7 @@ ks-content {
   /*== 文字 ==*/
   --link-color: #545454; /*超链接颜色*/
   --text-color: #4a4a4a; /*全局文字颜色*/
-  --text-color-light: #4792fb; /*全局文字颜色 - 高亮*/
+  --text-color-light: #3983f7; /*全局文字颜色 - 高亮*/
   --text-color-gray: #999; /*全局文字颜色 - 浅色*/
   --text-color-dark: #222; /*全局文字颜色 - 深色*/
   /*== 表单 ==*/
@@ -515,7 +515,7 @@ ks-navaction {
   &[type='info'] {
     .ks-layer-content::before {
       content: '\EE59';
-      color: #4792fb;
+      color: var(--blue);
     }
   }
 
@@ -2224,7 +2224,7 @@ ks-form {
     .ks-select,
     .ks-date,
     ks-area,
-    ks-btn {
+    ks-btn, .ks-range {
       height: (@inputHeight - 8px);
     }
 
@@ -2994,6 +2994,16 @@ input[type='number']::-webkit-inner-spin-button {
     display: block
   }
 }
+
+.ks-range{
+  height: @inputHeight; line-height: (@inputHeight + 4);
+  display: inline-block;
+  padding: 0 10px;
+  accent-color: var(--blue);
+  input[type="range"] { width: 100%;}
+}
+.ks-range[size=small] {padding: 0 5px;}
+.ks-range[size=mini] {padding: 0 3px;}
 
 //下拉选择框
 .ks-select {
@@ -3910,6 +3920,8 @@ ks-input-group {
 
   > .ks-input:not(input):not(ks-btn) {
     border: 0;
+  }
+  > .ks-input:not(input):not(ks-btn) , > .ks-select, .ks-range {
     width: 100%;
     flex: 1;
   }
@@ -3937,7 +3949,7 @@ ks-input-group {
     border-right-color: transparent
   }
 
-  > *:last-child:not(:hover):not(:focus):not(.a):not([active]):not(input) {
+  > *:last-child:not(:hover):not(:focus):not(.a):not([active]):not(input):not(.ks-select) {
     border-left-color: transparent
   }
 
@@ -5485,7 +5497,7 @@ ks-input-group[size=mini] > *,
 .ks-input[size=mini] > input,
 .ks-select[size=mini],
 .ks-date[size=mini],
-ks-area[size=mini] {
+ks-area[size=mini], .ks-range[size=mini] {
   height: (@inputHeight - 12);
   line-height: (@inputHeight - 14);
   font-size: 12px;
@@ -5752,7 +5764,7 @@ ks-progress {
     height: 14px;
     border-radius: 999em;
     top: -8px;
-    margin-left: -35px;
+    //margin-left: -35px;
     display: none;
   }
 
