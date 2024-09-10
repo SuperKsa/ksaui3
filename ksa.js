@@ -2787,11 +2787,12 @@ function debugTime(key) {
     $.tpl = function(Config){
         if(!$.__VUEignoredElements) {
             $.__VUEignoredElements = true;
-            Vue.config.ignoredElements = ['ks-collapse', 'ks-collapse-title', 'ks-card', 'ks-tag', 'ks-card', 'ks-card-title', 'ks-input-group', 'ks-btn', 'ks-tag', 'ks-btn', 'ks-tag', 'ks-btn', 'ks-input-group', 'ks-btn', 'ks-btn', 'ks-card', 'ks-card-title', 'ks-input-group', 'ks-btn', 'ks-form', 'ks-form-item', 'ks-input-group', 'ks-btn', 'ks-input-group', 'ks-btn', 'ks-form-item', 'ks-btn', 'ks-card', 'ks-card-title', 'ks-input-group', 'ks-btn', 'ks-card', 'ks-row', 'ks-col', 'ks-empty', 'ks-page'];
+            Vue.config.ignoredElements = ['ks-collapse', 'ks-collapse-title', 'ks-card', 'ks-card', 'ks-card-title', 'ks-input-group', 'ks-btn', 'ks-tag', 'ks-btn', 'ks-btn', 'ks-input-group', 'ks-btn', 'ks-btn', 'ks-card', 'ks-card-title', 'ks-input-group', 'ks-btn', 'ks-form', 'ks-form-item', 'ks-input-group', 'ks-btn', 'ks-input-group', 'ks-btn', 'ks-form-item', 'ks-btn', 'ks-card', 'ks-card-title', 'ks-input-group', 'ks-btn', 'ks-card', 'ks-row', 'ks-col', 'ks-empty', 'ks-page', 'ks-drop', 'ks-tab', 'ks-tab-item', 'ks-alert', 'ks-progress', 'ks-price', 'ks-star', 'ks-announcement'];
             // 注册一个全局自定义指令 `v-ks-select`
             Vue.directive('ks-select', {
                 // 当被绑定的元素插入到 DOM 中时……
-                inserted(el) {
+                inserted(el, binding, vnode) {
+                    // $(el).trigger('input').trigger('change').trigger('KSADOMchange', ['attr.val', binding.value, '']);
                 },
                 componentUpdated(el, binding, vnode){
                     if(binding.value != binding.oldValue){

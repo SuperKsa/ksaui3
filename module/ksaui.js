@@ -540,7 +540,7 @@
             },
             close : function(){
                 this.autoCloseObj && clearTimeout(this.autoCloseObj);
-                $.layerHide(this.ID);
+                $.layerHide(this.ID, option.close);
             },
             //创建DOM
             createDom : function(){
@@ -4015,7 +4015,7 @@
             });
         });
 
-        $.render('select[type="ks-select"]', function (ele, isAttrUp, update) {
+        $.render('select[type="ks-select"], input[ks-type="select"]', function (ele, isAttrUp, update) {
             let t = $(ele), at = t.attr();
             if (t[0].tagName != 'SELECT') {
                 return;
@@ -4101,7 +4101,7 @@
 
         },'attr.value attr.data-value attr.disabled, html');
 
-        $.render('input[type="ks-radio"]', function (ele) {
+        $.render('input[type="ks-radio"], input[ks-type="radio"]', function (ele) {
             var t = $(ele), at = t.attr();
             var txt = at.text ? '<em>' + at.text + '</em>' : '';
             t.attr({'type': 'radio'});
@@ -4112,7 +4112,13 @@
             });
         });
 
-        $.render('input[type="ks-checkbox"]', function (ele) {
+        $.render('input[type="ks-range"], input[ks-type="range"]', function (ele) {
+            var t = $(ele), at = t.attr();
+            t.attr({'type': 'range'});
+            t.wrap($.tag('label',{class : 'ks-range', 'icon': at.icon, 'style':at.style, color:at.color}));
+        });
+
+        $.render('input[type="ks-checkbox"], input[ks-type="checkbox"]', function (ele) {
             var t = $(ele), at = t.attr();
             var txt = at.text ? '<em>' + at.text + '</em>' : '';
             t.attr({'type': 'checkbox'});
@@ -4141,7 +4147,7 @@
             });
         });
 
-        $.render('input[type="ks-checkbox-all"]', function (ele) {
+        $.render('input[type="ks-checkbox-all"], input[ks-type="checkbox-all"]', function (ele) {
             var t = $(ele), at = t.attr();
             var txt = at.text ? '<em>' + at.text + '</em>' : '';
             t.attr({'type': 'checkbox', 'ischeckall': 1});
@@ -4187,7 +4193,7 @@
 
         });
 
-        $.render('input[type="ks-switch"]', function (ele) {
+        $.render('input[type="ks-switch"], input[ks-type="switch"]', function (ele) {
             var t = $(ele), at = t.attr();
             var val = t.checked() ? 1 : 0,
                 txt = at.text || '',
@@ -4210,7 +4216,7 @@
             });
         });
 
-        $.render('input[type="ks-number"]', function (ele) {
+        $.render('input[type="ks-number"], input[ks-type="number"]', function (ele) {
             ele = $(ele);
             var at = ele.attr();
             ele.attr('type', 'number').addClass('ks-input');
@@ -4248,7 +4254,7 @@
                 v = v < min ? min : v; //最小值限制
                 v = max && v > max ? max : v; //最大值限制
                 v = v <=9 && isZ ? '0'+v : v;
-                ele.val(v);
+                ele.val(v).trigger('input').trigger('change');
             }
 
             var S, S1;
@@ -4275,7 +4281,7 @@
             });
         });
 
-        $.render('input[type="ks-date"]' , function (ele) {
+        $.render('input[type="ks-date"], input[ks-type="date"]' , function (ele) {
             var t = $(ele), at = t.attr();
             t.attr('type', 'text');
             t.wrap($.tag('span',{type : 'date', class : 'ks-input', 'icon': at.icon, 'style':at.style}));
@@ -4291,7 +4297,7 @@
             });
         });
 
-        $.render('input[type="ks-color"]', function (ele) {
+        $.render('input[type="ks-color"], input[ks-type="color"]', function (ele) {
             var t = $(ele), at = t.attr();
             t.attr('type', at.type.substr(3));
             if(at.label){
@@ -4301,9 +4307,9 @@
             }
         });
 
-        $.render('input[type="ks-text"], input[type="ks-tel"]', function (ele) {
+        $.render('input[type="ks-text"], input[type="ks-tel"], input[ks-type="tel"], input[ks-type="tel"]', function (ele) {
             var t = $(ele), at = t.attr();
-            t.attr('type', at.type.substr(3));
+            t.attr('type', at.type.replace('ks-', ''));
             if(at.label || at.unit){
                 ks_input_group(t);
             }
@@ -4375,7 +4381,7 @@
             }
         });
 
-        $.render('input[type="ks-password"]', function (ele) {
+        $.render('input[type="ks-password"], input[ks-type="password"]', function (ele) {
             var t = $(ele), at = t.attr();
             t.attr('type', 'password');
             t.wrap($.tag('span',{type : 'password', class : 'ks-input ks-password', 'style':at.style})).removeAttr('icon');
@@ -4394,7 +4400,7 @@
             });
         });
 
-        $.render('input[type="ks-color"]', function (ele, isMonitor, monitorType) {
+        $.render('input[type="ks-color"], input[ks-type="color"]', function (ele, isMonitor, monitorType) {
             var t = $(ele), at = t.attr();
             if(!isMonitor){
                 t.attr('type', 'text');
@@ -4422,7 +4428,7 @@
 
         });
 
-        $.render('textarea[type="ks-textarea"]', function (ele) {
+        $.render('textarea[type="ks-textarea"], textarea[ks-type="textarea"]', function (ele) {
             var t = $(ele), at = t.attr();
             t.removeAttr('type');
             t.wrap('<span class="ks-input"></span>');
@@ -4449,7 +4455,7 @@
             }
         });
 
-        $.render('input[type="ks-area"]' , function (t) {
+        $.render('input[type="ks-area"], input[ks-type="area"]' , function (t) {
 
             var Fd = ['province', 'city', 'area', 'town'];
             t = $(t);
@@ -4519,7 +4525,7 @@
 
         });
 
-        $.render('input[type="ks-pic"]', function(t){
+        $.render('input[type="ks-pic"], input[ks-type="pic"]', function(t){
             var t = $(t), attrs = t.attr();
             t.attr({type:'file', 'name':'',  accept:'image/*', value:''});
             //多图片上传模式 name最后存在[]
@@ -4635,7 +4641,7 @@
 
         });
 
-        $.render('input[type="ks-file"]', function(t, isMonitor){
+        $.render('input[type="ks-file"], input[ks-type="file"]', function(t, isMonitor){
             t = $(t);
             let attrs = t.attr();
             let isFiles = attrs.type.substring(3) == 'files';
@@ -5280,16 +5286,32 @@
 
         $.render('ks-progress', function (ele) {
             let el = $(ele);
+            if(!el.length){
+                return;
+            }
             let value = el.attr('value');
+            value = value > 0 ? parseInt(value) : 0;
+
             let span = el.find('span');
             if(!span.length){
                 el.html('<span style="width: 0;"></span><i></i>');
                 span = el.find('span');
             }
+            let i_dom = el.find('i');
 
-            el.find('i').text(value+'%');
-            span.css('width', value+'%');
 
+            i_dom.text(value+'%');
+
+            let width = Math.min(value, 100);
+            width = Math.max(width, 0);
+            span.css('width', width+'%');
+
+            let el_width = el.width(true,true);
+            let i_width = i_dom.width(true, true);
+            i_width = i_width > 20 ? i_width : 20;
+            let i_left = el_width ? el_width * value / 100 - i_width : 0;
+            i_left = i_left > 1 ? i_left : 1;
+            i_dom.css('left', i_left+'px');
         }, 'attr.value');
 
         $.render('ks-announcement', function (ele) {
