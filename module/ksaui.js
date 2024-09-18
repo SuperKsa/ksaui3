@@ -4307,7 +4307,7 @@
             }
         });
 
-        $.render('input[type="ks-text"], input[type="ks-tel"], input[ks-type="tel"], input[ks-type="tel"]', function (ele) {
+        $.render('input[type="ks-text"], input[type="ks-tel"], input[ks-type="text"], input[ks-type="tel"]', function (ele) {
             var t = $(ele), at = t.attr();
             t.attr('type', at.type.replace('ks-', ''));
             if(at.label || at.unit){
