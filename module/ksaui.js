@@ -4015,7 +4015,7 @@
             });
         });
 
-        $.render('select[type="ks-select"], input[ks-type="select"]', function (ele, isAttrUp, update) {
+        $.render('select[type="ks-select"], select[ks-type="select"]', function (ele, isAttrUp, update) {
             let t = $(ele), at = t.attr();
             if (t[0].tagName != 'SELECT') {
                 return;

@@ -767,12 +767,16 @@ ks-navaction > :not(ks-btn):last-child:after {
   color: #fff;
   background: #000;
 }
+.ks-viewer-img {
+  position: relative;
+  z-index: 2;
+}
 /*对比元素*/
 .ks-viewer-comparison-img {
   position: absolute;
   left: 0;
   top: 0;
-  z-index: 2;
+  z-index: 1;
   opacity: 0;
 }
 .ks-viewer-comparison-dom {
