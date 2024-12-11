@@ -1636,7 +1636,7 @@
             tplObj.data = {};
         }
         const tplData = tplObj.data;
-        tplData.zoomStep = tplData.zoomStep && tplData.zoomStep > 0 ? tplData.zoomStep : 0.02;
+        tplData.zoomStep = tplData.zoomStep && tplData.zoomStep > 0 ? tplData.zoomStep : 0.1;
         tplData.zoomMax = tplData.zoomMax && tplData.zoomMax > 0 ? tplData.zoomMax : 10;
         tplData.zoomMin = tplData.zoomMin && tplData.zoomMin > 0 ? tplData.zoomMin : 0.1;
 
@@ -1688,21 +1688,23 @@
 
             //对比 拖拽操作 开始
             comparisonRuning : false, //对比模式触发中
+            touchDict : 0, //移动端双指操作最后一次记录的距离值
+            debugMsg : '', //调试信息
         });
         tplObj.el = `
         <div>
             <div class="ks-flex" vertical>
                 <div>${tplObj.tplCode_top ? tplObj.tplCode_top : ''}</div>
-                <div style="height:100%; flex: 1; overflow: hidden; position: relative;" @wheel="viewerMouseWheel" :class="{'ks-viewer-loading':isLoading}">
+                <div style="height:100%; flex: 1; overflow: hidden; position: relative;" @wheel="viewerMouseWheel" :class="{'ks-viewer-loading':isLoading}" @mousedown="viewerMouseDown" @touchstart="viewerMouseDown">
                     <div class="ks-viewer-content">
-                        <div @mousedown="viewerMouseDown">
+                        <div>
                             <img class="ks-viewer-img" :src="image_src" draggable="false">
                             <template v-if="comparisonExist">
                                 <img class="ks-viewer-comparison-img" :src="comparison_src" draggable="false">
                                 <div class="ks-viewer-comparison-dom">
                                     <img :src="comparison_src" draggable="false">
                                 </div>
-                                <div class="ks-viewer-comparison-btn" @mousedown="comparisonMouseDown"></div>
+                                <div class="ks-viewer-comparison-btn" @mousedown="comparisonMouseDown" @touchstart="comparisonMouseDown"></div>
                             </template>
                         </div>
                     </div>
@@ -1811,15 +1813,16 @@
                 viewerMouseDown(e){
                     const self = this;
                     const data = tplData;
-                    // debug('viewer被点击', e);
+                    let isTouch = e.touches && e.touches.length;
+                    let pageX = isTouch ? e.touches[0].pageX : e.pageX;
+                    let pageY = isTouch ? e.touches[0].pageY : e.pageY;
+
                     data.mouseIsDown = true;
-                    data.mouseStartX = e.pageX;
-                    data.mouseStartY = e.pageY;
+                    data.mouseStartX = pageX;
+                    data.mouseStartY = pageY;
 
                     data.translate_startX = data.translateX;
                     data.translate_startY = data.translateY;
-
-
                 },
                 viewerMouseWheel(e){
                     const self = this;
@@ -1829,7 +1832,9 @@
 
                     const image_center_X = Math.round(imgArea.width / 2 + imgArea.x);
                     const image_center_Y = Math.round(imgArea.height / 2 + imgArea.y);
-                    let scaleChange = tplData.zoomStep;
+
+                    let isTouch = e.touches && e.touches.length;
+                    let scaleChange = isTouch ? 0.04 : tplData.zoomStep;
                     if(data.scale <= 0.5){
                         scaleChange = tplData.zoomStep * 0.5;
                     }
@@ -1864,34 +1869,58 @@
         tplObj.init = function () {
             const self = this;
             const data = tplData;
-            $(document).off('mousemove.ks_viewer mouseup.ks_viewer');
-            $(document).on('mousemove.ks_viewer', function (e) {
-
-                if (data.mouseIsDown) {
-                    data.mouseMoveX = Math.round(e.pageX - data.mouseStartX);
-                    data.mouseMoveY = Math.round(e.pageY - data.mouseStartY);
-                    if(data.comparisonRuning){
-                        let maxWidth = data.image_width / 2;
-                        //移动需要考虑放大倍率
-                        let mv_x = Math.round(data.mouseMoveX / data.scale + self.comparison_translate_startX);
-                        if(mv_x >= 0-maxWidth && mv_x <= maxWidth){
-                            data.comparison_translateX = mv_x;
-                            data.comparison_translateX_ratio = (mv_x + maxWidth) / data.image_width * 100;
-                        }
-                    }else{
-                        data.translateX = data.mouseMoveX + data.translate_startX;
-                        data.translateY = data.mouseMoveY + data.translate_startY;
-
-                        data.AreaTranslateX = data.translateX;
-                        data.AreaTranslateY = data.translateY;
-                    }
-                    _updateDom();
-                    // debug('鼠标移动', data.mouseIsDown, data.mouseMoveX, data.mouseMoveY);
+            $(document).off('mousemove.ks_viewer mouseup.ks_viewer touchmove.ks_viewer touchend.ks_viewer');
+            $(document).on('mousemove.ks_viewer touchmove.ks_viewer', function (e) {
+                if(!data.mouseIsDown){
+                    return;
                 }
+                let isTouch = e.touches && e.touches.length;
 
-            }).on('mouseup.ks_viewer', function () {
+                //多手指 缩放
+                if(isTouch){
+                    if(e.touches.length > 1) {
+                        const dx = e.touches[0].pageX - e.touches[1].pageX;
+                        const dy = e.touches[0].pageY - e.touches[1].pageY;
+                        const touchDict = Math.sqrt(dx * dx + dy * dy);
+                        if (touchDict > data.touchDict) {
+                            e.deltaY = -1;
+                        } else {
+                            e.deltaY = 1;
+                        }
+                        data.touchDict = touchDict;
+
+                        self.methods.viewerMouseWheel(e);
+                        return;
+                    }
+                }
+                let pageX = isTouch ? e.touches[0].pageX : e.pageX;
+                let pageY = isTouch ? e.touches[0].pageY : e.pageY;
+
+                data.mouseMoveX = Math.round(pageX - data.mouseStartX);
+                data.mouseMoveY = Math.round(pageY - data.mouseStartY);
+                if(data.comparisonRuning){
+                    let maxWidth = data.image_width / 2;
+                    //移动需要考虑放大倍率
+                    let mv_x = Math.round(data.mouseMoveX / data.scale + self.comparison_translate_startX);
+                    if(mv_x >= 0-maxWidth && mv_x <= maxWidth){
+                        data.comparison_translateX = mv_x;
+                        data.comparison_translateX_ratio = (mv_x + maxWidth) / data.image_width * 100;
+                    }
+                }else{
+                    data.translateX = data.mouseMoveX + data.translate_startX;
+                    data.translateY = data.mouseMoveY + data.translate_startY;
+
+                    data.AreaTranslateX = data.translateX;
+                    data.AreaTranslateY = data.translateY;
+                }
+                _updateDom();
+                // debug('鼠标移动', data.mouseIsDown, data.mouseMoveX, data.mouseMoveY);
+
+            }).on('mouseup.ks_viewer touchend.ks_viewer', function () {
                 data.comparisonRuning = false;
                 data.mouseIsDown = false;
+                data.touchDict = 0;
+                data.debugMsg = '移动端End';
             });
             tplObj_Init && tplObj_Init();
         }
