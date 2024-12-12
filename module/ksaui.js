@@ -1874,6 +1874,7 @@
                 if(!data.mouseIsDown){
                     return;
                 }
+                e.preventDefault();
                 let isTouch = e.touches && e.touches.length;
 
                 //多手指 缩放
