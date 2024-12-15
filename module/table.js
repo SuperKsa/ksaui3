@@ -72,6 +72,68 @@ $.table = function (options) {
         });
     }
 
+    let methods = {
+        options : function(){
+            let arg = arguments;
+            let res = render.options;
+            if(arg.length > 0){
+                $.loop(arg, function(k){
+                    res = res[k];
+                })
+            }
+            return res;
+        },
+        btnEvent : function (key, value) {
+            var arg = [].slice.call(arguments);
+            var fun = options;
+            $.loop($.explode('.', key), function (val) {
+                fun = fun[val];
+            });
+            fun = $.isObject(fun) && fun.event ? fun.event : fun;
+            $.isFunction(fun) && fun.apply(render, [value, render.el, render]);
+            if($.strpos(key, ['lineBtn', 'lineSelect'])){
+                fun.menu && linBtnMenuEvent(fun.menu, value);
+                return false;
+            }
+        },
+        //选中和取消选中 指定行
+        selectLine : function(line, value){
+            var tr = render.el.find('tr[data-key="'+line+'"]');
+            if(tr.find('input').checked()){
+                tr.addClass('ks-table-tr-checked');
+            }else{
+                tr.removeClass('ks-table-tr-checked');
+            }
+            options.lineSelect && options.lineSelect.event && options.lineSelect.event.apply(render, [value, render.el, render]);
+        },
+        //获得已选中数据
+        getSelect : function(){
+            return render.getSelect();
+        },
+        //刷新
+        refresh : function () {
+
+            render.refresh();
+        },
+        //转分页
+        toPages : function (val) {
+            render.get(window.event.target.value);
+        },
+        lineBtn : function(){
+          debug(arguments);
+        },
+        _KSA_TABLE_END_ : function(){
+            if(!this.$data.ksauiLoading){
+                window.setTimeout(function(){
+                    endFunCall.call(render);
+                })
+            }
+        },
+    };
+
+    if(options.methods){
+        methods = $.arrayMerge(options.methods, methods);
+    }
     $._tableID++;
     var render = {
         options : options,
@@ -100,64 +162,7 @@ $.table = function (options) {
                 render : function(){
                     ths.el = $(this.el);
                 },
-                methods : {
-                    options : function(){
-                        let arg = arguments;
-                        let res = ths.options;
-                        if(arg.length > 0){
-                            $.loop(arg, function(k){
-                                res = res[k];
-                            })
-                        }
-                        return res;
-                    },
-                    btnEvent : function (key, value) {
-                        var arg = [].slice.call(arguments);
-                        var fun = options;
-                        $.loop($.explode('.', key), function (val) {
-                            fun = fun[val];
-                        });
-                        fun = $.isObject(fun) && fun.event ? fun.event : fun;
-                        $.isFunction(fun) && fun.apply(ths, [value, ths.el, ths]);
-                        if($.strpos(key, ['lineBtn', 'lineSelect'])){
-                            fun.menu && linBtnMenuEvent(fun.menu, value);
-                            return false;
-                        }
-                    },
-                    //选中和取消选中 指定行
-                    selectLine : function(line, value){
-                        var tr = ths.el.find('tr[data-key="'+line+'"]');
-                        if(tr.find('input').checked()){
-                            tr.addClass('ks-table-tr-checked');
-                        }else{
-                            tr.removeClass('ks-table-tr-checked');
-                        }
-                        options.lineSelect && options.lineSelect.event && options.lineSelect.event.apply(ths, [value, ths.el, ths]);
-                    },
-                    //获得已选中数据
-                    getSelect : function(){
-                        return ths.getSelect();
-                    },
-                    //刷新
-                    refresh : function () {
-
-                        ths.refresh();
-                    },
-                    //转分页
-                    toPages : function (val) {
-                        ths.get(window.event.target.value);
-                    },
-                    lineBtn : function(){
-                      debug(arguments);
-                    },
-                    _KSA_TABLE_END_ : function(){
-                        if(!this.$data.ksauiLoading){
-                            window.setTimeout(function(){
-                                endFunCall.call(ths);
-                            })
-                        }
-                    },
-                }
+                methods : methods
             });
 
             this.get(1, function (dt) {
