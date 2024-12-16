@@ -1592,17 +1592,36 @@
      * 图片加载回调器 图片加载成功后回调函数
      * @author cr180<cr180@cr180.com>
      * @param src 图片地址
+     * @param callFunc 回调函数 成功回调image对象 失败回调null
      * @constructor
      */
     $.ImageLoadCall = function (src, callFunc) {
         const img = new Image();
         img.src = src;
+        img.crossOrigin = 'anonymous';
         img.onload = function(){
             callFunc && callFunc(img);
         }
         img.onerror = function(){
             callFunc && callFunc(null);
         }
+    }
+    /**
+     * 文件加载回调器 文件加载成功后回调函数
+     * @author cr180<cr180@cr180.com>
+     * @param file
+     * @param callFunc
+     * @constructor
+     */
+    $.FileReader = (file, callFunc)=>{
+        let reader = new FileReader();
+        reader.onload = function( event ) {
+            callFunc && callFunc(event);
+        }
+        reader.onerror = function ( event ) {
+            callFunc && callFunc(null);
+        }
+        reader.readAsDataURL(file);
     }
     /**
      * 图片宽高等比计算 返回限制尺寸内图片的等比例尺寸
@@ -1780,7 +1799,6 @@
                             _updateDom();
                             data.isLoading = false;
                         }, 1);
-                        // debug(12745313, imageObj.width, imageObj.height, 'data', data.image_width, data.image_height, data.ViewWidth, data.ViewHeight);
                     });
                 },
                 init_comparison_src(){
@@ -1811,6 +1829,8 @@
                     });
                 },
                 viewerMouseDown(e){
+
+                    e.preventDefault();
                     const self = this;
                     const data = tplData;
                     let isTouch = e.touches && e.touches.length;
@@ -1859,6 +1879,7 @@
                     _updateDom();
                 },
                 comparisonMouseDown(e){
+                    e.preventDefault();
                     const self = this;
                     const data = tplData;
                     data.comparisonRuning = true;
@@ -1915,7 +1936,6 @@
                     data.AreaTranslateY = data.translateY;
                 }
                 _updateDom();
-                // debug('鼠标移动', data.mouseIsDown, data.mouseMoveX, data.mouseMoveY);
 
             }).on('mouseup.ks_viewer touchend.ks_viewer', function () {
                 data.comparisonRuning = false;
@@ -1943,9 +1963,6 @@
             tplData.ViewHeight = layerContentDom.height();
             DomObj.viewer = htmlDom.find('.ks-viewer-content');
             DomObj.imgArea = htmlDom.find('.ks-viewer-content > div');
-            // $.loop(conf, function(value, key){
-            //     Vue.set(tplData, key, value);
-            // });
 
             _layerTplObj.init_image_src();
             _layerTplObj.init_comparison_src();
