@@ -101,7 +101,7 @@ Vue.component('pic-editor', {
                             </div>
                             <div class="ksa-piceditor-brush-settings-item-li">
                                 <label>反向:</label>
-                                <div><label><input type="checkbox" min="0" max="200" v-model="reversalColorValue" @input="applyEffects">是</label></div>
+                                <div><label><input type="checkbox" min="0" max="200" v-model="reversalColorValue" @change="reversalColorValueChange">是</label></div>
                             </div>
                         </div>
                     </div>
@@ -496,6 +496,10 @@ Vue.component('pic-editor', {
                 };
                 img.src = canvas.toDataURL('image/png'); // 将 canvas 内容转换为数据 URL
             },
+            reversalColorValueChange(){
+              this.reversalColorValue = !this.reversalColorValue;
+              this.applyEffects();
+            },
             // 应用效果
             applyEffects() {
                 if (!this.originalImage) return;
@@ -527,13 +531,8 @@ Vue.component('pic-editor', {
                 }
 
                 // 应用颜色反转
-                if (!this.reversalColorValue) {
-                    tempCtx.filter = 'invert(100%)';
-                    tempCtx.drawImage(tempCanvas, 0, 0);
-                }else{
-                    tempCtx.filter = 'invert(0%)';
-                    tempCtx.drawImage(tempCanvas, 0, 0);
-                }
+                tempCtx.filter = !this.reversalColorValue ? 'invert(100%)' : 'invert(0%)';
+                tempCtx.drawImage(tempCanvas, 0, 0);
 
                 // 重置滤镜并更新当前图像
                 this.dom_ctx.filter = 'none';
