@@ -5397,7 +5397,7 @@
                     if(dt){
                         let option = '';
                         $.loop(dt, function (v, k) {
-                            option += '<option value="'+v.id+'">'+v.value+'</option>';
+                            option += '<option value="'+v.id+'" '+(v.selected ? ' selected' : '')+'>'+v.value+'</option>';
                         });
                         option = option ? option : '<option>暂无</option>';
                         $(toselect).html(option).trigger('change');
