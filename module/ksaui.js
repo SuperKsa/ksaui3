@@ -4360,7 +4360,7 @@
             if(at.label || at.unit){
                 ks_input_group(t);
             }
-            t.wrap($.tag('label',{type : 'text', class : 'ks-input', 'icon': at.icon, 'style':at.style}));
+            t.wrap($.tag('label',{type : 'text', class : 'ks-input', 'style':at.style}));
             (at.icon || at.iconleft) && t.before('<left icon="' + (at.icon || at.iconleft) + '"></left>');
             at.iconright && t.before('<right icon="' + at.iconright + '"></right>');
             if($.isset(at.clear)) {
