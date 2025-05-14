@@ -2540,7 +2540,7 @@ function debugTime(key) {
             jsonp = option.jsonp,
             responseData;
         option.data = option.data ? option.data : {};
-        option.data.KAJAX = true;
+        // option.data.KAJAX = true;
         option.async = option.async === undefined ? true : option.async;
         option.progress = option.progress ? option.progress : null; //上传进度回调函数
         //JSONP直接创建script插入到dom后回调
