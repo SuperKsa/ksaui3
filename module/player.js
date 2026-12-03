@@ -45,43 +45,45 @@ $.playerClass = class {
     }
 
     createPlayer(buffer, loopCount=1, onEndedCallback) {
-        const source = this.audioContext.createBufferSource();
-        source.buffer = buffer;
-        source.connect(this.audioContext.destination);
-        source.loop = loopCount === -1 ? true : false;
-        let loopCounter = 0;
-
-        source.onended = function () {
-            loopCounter++;
-            if (loopCounter > 0 && (loopCount === -1 || loopCounter < loopCount)) {
-                source.start();
-            } else {
-                onEndedCallback && onEndedCallback();
-            }
-        };
+        const self = this;
+        let source = null;
+        let played = 0;
+        let stopped = false;
 
         const play = () => {
-            source.start();
-        };
-
-        const pause = () => {
-            this.audioContext.suspend();
-        };
-
-        const resume = () => {
-            this.audioContext.resume();
-        };
-
-        const stop = () => {
-            loopCounter = -99;
-            source.stop();
+            if (stopped) {
+                return;
+            }
+            const src = self.audioContext.createBufferSource();
+            source = src;
+            src.buffer = buffer;
+            src.connect(self.audioContext.destination);
+            src.loop = loopCount === -1;
+            src.onended = () => {
+                if (source === src) {
+                    source = null;
+                }
+                if (stopped || src.loop) {
+                    return;
+                }
+                played++;
+                if (played < loopCount) {
+                    play();
+                } else {
+                    onEndedCallback && onEndedCallback();
+                }
+            };
+            src.start();
         };
 
         return {
             play,
-            pause,
-            resume,
-            stop,
+            pause : () => self.audioContext.suspend(),
+            resume : () => self.audioContext.resume(),
+            stop : () => {
+                stopped = true;
+                source && source.stop();
+            },
         };
     }
 
@@ -106,15 +108,15 @@ $.playerClass = class {
             obj.play();
             return obj;
         }
-        if(newPlay){
-            _pl()
-        }else{
-            if (this.Playing[key] && !newPlay) {
-                this.Playing[key].resume();
-            } else {
+        if (this.Playing[key]) {
+            if (newPlay) {
                 this.stop(key);
                 this.Playing[key] = _pl();
+            } else {
+                this.Playing[key].resume();
             }
+        } else {
+            this.Playing[key] = _pl();
         }
         return this.Playing[key];
     }
@@ -173,15 +175,24 @@ $.playerBuffer = function (buffer, loopCount=1, initFunc, endCallback) {
         this.startTime = 0;
 
         function createSource(){
-            self.source = self.audioContext.createBufferSource();
-            self.source.buffer = buffer;
-            self.source.connect(self.audioContext.destination);
-            self.source.loop = loopCount === -1 ? true : false;
-            self.source.onended = function () {
+            const src = self.audioContext.createBufferSource();
+            self.source = src;
+            src.buffer = buffer;
+            src.connect(self.audioContext.destination);
+            src.loop = loopCount === -1;
+            src.onended = function () {
+                if (self.source === src) {
+                    self.source = null;
+                }
+                if (src.loop) {
+                    return;
+                }
                 self.loopCounter++;
-                if (self.loopCounter > 0 && (loopCount === -1 || self.loopCounter < loopCount)) {
-                    source.start();
+                if (self.loopCounter < loopCount) {
+                    createSource();
+                    self.source.start(0);
                 } else {
+                    self.playing = 0;
                     endCallback && endCallback.apply(self, [self]);
                 }
             };
@@ -198,6 +209,7 @@ $.playerBuffer = function (buffer, loopCount=1, initFunc, endCallback) {
                 this.resume(); //继续播放
             }else if(!this.playing){
                 if(!this.source){
+                    this.loopCounter = 0;
                     createSource();
                 }
                 this.playing = 1;
@@ -215,15 +227,21 @@ $.playerBuffer = function (buffer, loopCount=1, initFunc, endCallback) {
 
         this.resume = () => {
             this.audioContext.resume();
+            if (this.playing === 2) {
+                this.playing = 1;
+            }
         }
 
         this.stop = () => {
             if (this.playing) {
                 this.playing = 0;
-                loopCounter = -99;
-                this.source.stop();
-                this.source.disconnect();
-                this.source = null;
+                this.loopCounter = -99;
+                if (this.source) {
+                    this.source.onended = null;
+                    this.source.stop();
+                    this.source.disconnect();
+                    this.source = null;
+                }
             }
         }
 

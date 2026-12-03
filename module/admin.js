@@ -45,7 +45,7 @@ $.adminAjaxSubmit = function(obj){
  * 后台主框架逻辑
  */
 $.KSAadminIframe = function(homeUrl){
-    var R = {
+    const R = {
         dom : $('#content'),
         taskBar : $('.ks-admin-taskbar'),
         bar : '',
@@ -60,7 +60,7 @@ $.KSAadminIframe = function(homeUrl){
         currentUrl : '',
         data : {},
         run : function(){
-            var ths = this;
+            const ths = this;
             ths.bar = ths.taskBar.children('.ks-admin-taskbar-c');
             ths.homeUrl = ths.homeUrl ? ths.homeUrl : ths.home.data('url');
             ths.initTaskBarParam();
@@ -73,8 +73,7 @@ $.KSAadminIframe = function(homeUrl){
             $('.ks-sidebar_box dl').each(function(i,ele){
                 ele = $(ele);
                 ele.find('.ks-sidebar_title').click(function(){
-                    var t = $(this),
-                        f = t.parent();
+                    const t = $(this), f = t.parent();
                     if(f.active()){
                         f.active(false);
                     }else{
@@ -82,13 +81,13 @@ $.KSAadminIframe = function(homeUrl){
                     }
                 });
                 ele.find('[data-url]').click(function(){
-                    var t = $(this);
+                    const t = $(this);
                     //debug(t, t.attr(), t.data());
                     ths.open(t.data('url'), 1, t.text());
                     ths.taskbarMove();
                 });
             });
-            var cache = ths.cache();
+            const cache = ths.cache();
             if($.count(cache)){
                 $.loop(cache, function(v){
                     v && v.url && v.title && ths.open(v.url, v.isOpen, v.title);
@@ -141,15 +140,15 @@ $.KSAadminIframe = function(homeUrl){
         },
         //移动任务栏 当前标签校准
         taskbarMove : function(action){
-            var ths = this;
-            var showBar;
-            var left = parseFloat(ths.bar.children('ul').css('left')) || 0;
-            var moveX = null;
+            const ths = this;
+            let showBar;
+            const left = parseFloat(ths.bar.children('ul').css('left')) || 0;
+            let moveX = null;
 
             //往右边移动
             if(action ==='right'){
                 ths.bar.find('li').each(function(i, ele){
-                    var x = ths.getTaskItemLeft(ele);
+                    const x = ths.getTaskItemLeft(ele);
                     if(x < 0){
                         showBar = ele;
                     }
@@ -157,7 +156,7 @@ $.KSAadminIframe = function(homeUrl){
 
             }else if(action ==='left'){
                 ths.bar.find('li').each(function(i, ele){
-                    var x = ths.getTaskItemLeft(ele) + $(ele).width(true);
+                    const x = ths.getTaskItemLeft(ele) + $(ele).width(true);
                     if(!showBar && x > ths.taskBarWidth){
                         showBar = ele;
                     }
@@ -171,7 +170,7 @@ $.KSAadminIframe = function(homeUrl){
             }
             if(showBar) {
                 showBar = $(showBar);
-                var liLeft = ths.getTaskItemLeft(showBar);
+                const liLeft = ths.getTaskItemLeft(showBar);
                 if (liLeft < 0) {
                     moveX = left - liLeft;
                 } else if (liLeft + showBar.width(true) > ths.taskBarWidth) {
@@ -180,7 +179,7 @@ $.KSAadminIframe = function(homeUrl){
 
                 if (!$.isNull(moveX)) {
 
-                    var moveXmax = -(ths.taskBarContentWidth - ths.taskBarWidth);
+                    const moveXmax = -(ths.taskBarContentWidth - ths.taskBarWidth);
                     moveX = moveX <0 && moveX < moveXmax ? moveXmax : moveX;
                     moveX = moveX > 0 ? 0 : moveX;
                     ths.bar.children('ul').css('left', moveX + 'px');
@@ -193,7 +192,7 @@ $.KSAadminIframe = function(homeUrl){
         },
         //窗口切换
         change : function(url, param){
-            var ths = this;
+            const ths = this;
             ths.currentUrl = url;
             if(url === ths.homeUrl || url ==='home'){
                 ths.home.active(true);
@@ -203,7 +202,7 @@ $.KSAadminIframe = function(homeUrl){
                 ths.home.active(false);
             }
             //切换iframe为活动状态
-            var dt = ths.data[url];
+            const dt = ths.data[url];
             if(dt){
                 if(!dt.content || dt.param != param){
                     ths.createIframe(url, param); //切换前可能还没有创建内容框架
@@ -222,13 +221,13 @@ $.KSAadminIframe = function(homeUrl){
         },
         //左侧菜单切换
         muChange : function(url){
-            var ths = this;
-            var mu = ths.menu.find('[data-url="'+url+'"]');
+            const ths = this;
+            const mu = ths.menu.find('[data-url="'+url+'"]');
             ths.menu.find('dl, dd, dt, li, li > p').active(false);
             mu.active(true);
             mu.parents('dl').active(true);
             mu.parent().parents('li').active(true);
-            var homeNav = $('<a href="javascript:;">首页</a>');
+            const homeNav = $('<a href="javascript:;">首页</a>');
             homeNav.click(function(){
                 ths.open(ths.homeUrl, 1, 'home');
             });
@@ -239,7 +238,7 @@ $.KSAadminIframe = function(homeUrl){
         },
         cache : function(url, title){
             //写缓存
-            var cache = $.Cache('adminframe') || {};
+            let cache = $.Cache('adminframe') || {};
             if(url) {
                 if(title === ''){
                     cache = $.unset(cache, url);
@@ -258,7 +257,7 @@ $.KSAadminIframe = function(homeUrl){
             return cache;
         },
         createIframe : function(url, param){
-            var ths = this;
+            const ths = this;
             let iframeUrl = url;
             if(param && $.isObject(param)){
                 iframeUrl = $.urlAdd(url, param);
@@ -270,14 +269,14 @@ $.KSAadminIframe = function(homeUrl){
                 }
                 return ths.data[url].content;
             }
-            var iframe = $('<div class="ks-admin-iframe" data-url="'+url+'"><iframe src="'+$.adminUrl(iframeUrl)+'" width="100%" height="100%"></iframe></div>');
+            const iframe = $('<div class="ks-admin-iframe" data-url="'+url+'"><iframe src="'+$.adminUrl(iframeUrl)+'" width="100%" height="100%"></iframe></div>');
             ths.data[url].content =  iframe[0];
             this.dom.append(iframe);
             this.currentIframe = iframe.find('iframe');
             return iframe;
         },
         createTaskbar : function(title, url){
-            var ths = this;
+            const ths = this;
 
             if(ths.data[url] && ths.data[url].taskBar){
                 return ths.data[url].taskBar;
@@ -286,7 +285,7 @@ $.KSAadminIframe = function(homeUrl){
                 ths.data[url].taskBar = ths.home[0];
                 return ths.home;
             }
-            var li = $($.tag('li',{class:'ks-admin-taskbar-li','data-title':title,'data-url':url},title+'<i icon="close"></i>'));
+            const li = $($.tag('li',{class:'ks-admin-taskbar-li','data-title':title,'data-url':url},title+'<i icon="close"></i>'));
             //切换到当前链接
             li.click(function(){
                 ths.change($(this).data('url'));
@@ -324,7 +323,7 @@ $.KSAadminIframe = function(homeUrl){
          */
         open : function(url, isShow, title, param){
 
-            var ths = this;
+            const ths = this;
             if(!title){
                 title = ths.menu.find('[data-url="'+url+'"]').text();
             }
@@ -342,23 +341,31 @@ $.KSAadminIframe = function(homeUrl){
         },
         //关闭窗口
         close : function(url, isForce){
-            var ths = this;
-            var dt = ths.data[url];
+            const ths = this;
+            const dt = ths.data[url];
             if(!dt){
                 return;
             }
-            var t = $(dt.taskBar);
-            var content = $(dt.content);
+            const t = $(dt.taskBar);
+            const content = $(dt.content);
 
             //普通关闭 如果内容中存在layer弹窗时 给出关闭警告
-            if(!isForce && content.length && $(content.children('iframe')[0].contentWindow.document.body).find('.ks-layer:not([pos="0"])').length){
+            let hasLayer = false;
+            if (!isForce && content.length && content.children('iframe')[0]) {
+                try {
+                    hasLayer = $(content.children('iframe')[0].contentWindow.document.body).find('.ks-layer:not([pos="0"])').length > 0;
+                } catch (e) {
+                    hasLayer = false;
+                }
+            }
+            if (hasLayer) {
                 $.Dialog('confirm', '窗口关闭提示','确认要关闭'+dt.title+'吗？', function(){
                     ths.close(url, true);
                 });
                 return;
             }
             ths.taskBarContentWidth -= t.width(true,true);
-            var next = t.next();
+            let next = t.next();
             if(!next.length){
                 next = t.prev();
             }
@@ -379,10 +386,10 @@ $.KSAadminIframe = function(homeUrl){
             ths.initTaskBarParam();
         },
         closeAll : function(){
-            var ths = this;
+            const ths = this;
             ths.bar.find('li').each(function(i, ele){
                 ele = $(ele);
-                var url = ele.data('url');
+                const url = ele.data('url');
 
                 ths.data[url].content && $(ths.data[url].content).remove();
                 ele.remove();

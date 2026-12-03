@@ -29,9 +29,9 @@ class WSSClient {
 
         this.websocket.onopen = () => {
             console.log('WebSocket 连接已建立');
-            let Dialog = $('.ks-Dialog_warning');
-            if(Dialog.length){
-                $.layerHide(Dialog.attr('key'))
+            if (typeof $ === 'function' && $.layerHide) {
+                const Dialog = $('.ks-Dialog_warning');
+                Dialog.length && $.layerHide(Dialog.attr('key'));
             }
             this.connectEd = true;
             this.PongLastTime = new Date().getTime();
@@ -46,9 +46,9 @@ class WSSClient {
             const closeCode = e.code;
             const closeReason = e.reason;
             console.warn(`WebSocket 连接已关闭 关闭代码：${closeCode}，关闭原因：${closeReason}`);
-            if(!$('.ks-Dialog_warning').length){
-              $.Dialog('warning', '与服务器连接已丢失，请等待');
-           }
+            if (typeof $ === 'function' && $.Dialog && !$('.ks-Dialog_warning').length) {
+                $.Dialog('warning', '与服务器连接已丢失，请等待');
+            }
             this.connectEd = false;
             this.stopHeartbeat();
             this.reconnect();
@@ -134,21 +134,7 @@ class WSSClient {
     send(message, call) {
 
         if (this.websocket.readyState === WebSocket.OPEN) {
-            const messageString = JSON.stringify(message);
-            const maxChunkSize = 65535; // 最大分片大小
-              for (let i = 0; i < messageString.length; i += maxChunkSize) {
-                const chunk = messageString.slice(i, i + maxChunkSize);
-                if (i + maxChunkSize >= messageString.length) {
-                  // 最后一个分片
-                  this.websocket.send(chunk);
-                } else {
-                  // 中间分片
-                  this.websocket.send(chunk, { fin: true });
-                }
-              }
-            // 发送数据
-            //this.websocket.send(messageString);
-            // console.log('发送消息:', message);
+            this.websocket.send(JSON.stringify(message));
             call && call();
         } else {
             console.warn('WebSocket 连接未打开，无法发送消息', message);

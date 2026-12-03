@@ -26,14 +26,14 @@
     $.deviceView = 0; //横屏竖屏 0=横屏 1=竖屏
 
 
-    var UserAgent = navigator.userAgent;
+    const UserAgent = navigator.userAgent;
     //低版本IE给html增加 .ks-ie9
     $.IE = _getIEversion();
     $.IE > 0 && $('html').addClass('ks-ie' + $.IE + ' ks-ie');
 
     function _getIEversion() {
-        var ie = UserAgent.match(/msie\s([\d.]+)/i)
-        var ie11 = UserAgent.match(/trident\/([\d.]+)/i);
+        const ie = UserAgent.match(/msie\s([\d.]+)/i);
+        const ie11 = UserAgent.match(/trident\/([\d.]+)/i);
         return parseInt(ie && ie[1] ? ie[1] : (ie11 && ie11[1] ? '11' : '0'));
     }
 
@@ -42,7 +42,7 @@
     $.W = window.innerWidth;
     $.H = window.innerHeight;
 
-    var agent = navigator.userAgent.toLowerCase();
+    const agent = navigator.userAgent.toLowerCase();
     //判断是否移动端
     if (/android|ipad|iphone/.test(agent) || (/mac os/.test(agent) && $.W < $.H)) {
         $.device = 'MOBILE';
@@ -64,98 +64,235 @@
     });
 
     $.ksauiRenderTree = {};
+    let rebuildRenderIndex = null; //引擎启动后由 _KSArenderStart 注入
+
     /**
      * 内部DOM渲染函数
      * @private
      */
     function _KSArenderStart() {
-        //回调渲染函数
-        function _documentRenderFun(option, ele, selector, update) {
+        const tagIndex = Object.create(null);  //标签索引
+        const attrIndex = Object.create(null); //属性索引
+        const htmlRules = [];                  //监听子节点变化的规则
+        const complexRules = [];               //无法按标签索引的规则
+        const pending = new Set();             //待渲染节点
+        const htmlPending = new Set();         //待通知的父级
+        let combinedSelector = '';
+        let scheduled = false;
+        let observer = null;
 
-            if (!ele._KSAUIRENDER_) {
-                ele._KSAUIRENDER_ = {};
+        //取选择器首个标签名 非标签选择器返回空
+        function tagOf(selector) {
+            const m = /^([a-zA-Z][\w-]*)/.exec(selector.trim());
+            return m ? m[1].toUpperCase() : '';
+        }
+
+        //拆分逗号选择器 全部可索引才返回标签列表
+        function tagsOf(selector) {
+            const tags = [];
+            const parts = selector.split(',');
+            for (let i = 0; i < parts.length; i++) {
+                const tag = tagOf(parts[i]);
+                if (!tag) return [];
+                if (tags.indexOf(tag) === -1) tags.push(tag);
             }
-            //监听属性变化
-            if(option.monitor.length) {
-                $.loop(option.monitor, function (val) {
-                    var isCall;
-                    if (update.type === 'attributes') {
-                        isCall = val == ('attr.' + update.attributeName) ? update.attributeName : null;
-                    }else if(val == 'html' && update.type === 'childList'){
-                        isCall =val;
+            return tags;
+        }
+
+        //重建索引 只在注册时执行
+        function buildIndex() {
+            for (const k in tagIndex) delete tagIndex[k];
+            for (const k in attrIndex) delete attrIndex[k];
+            htmlRules.length = 0;
+            complexRules.length = 0;
+
+            for (const selector in $.ksauiRenderTree) {
+                const rule = $.ksauiRenderTree[selector];
+                if (!rule || !rule.monitorAttrs) continue;
+                rule.monitorAttrs.forEach(name => {
+                    (attrIndex[name] || (attrIndex[name] = [])).push(rule);
+                });
+                if (rule.monitorHtml) htmlRules.push(rule);
+                const tags = tagsOf(selector);
+                if (tags.length) {
+                    for (let i = 0; i < tags.length; i++) {
+                        (tagIndex[tags[i]] || (tagIndex[tags[i]] = [])).push(rule);
                     }
-                    isCall && option.callback && option.callback.call(ele, ele, true, val);
-                });
-            }
-            if (!ele._KSAUIRENDER_[selector]) {
-                ele._KSAUIRENDER_[selector] = true;
-                //渲染回调
-                option.callback && option.callback.call(ele, ele);
-            }
-        }
-
-        //创建回调渲染
-        function _documentRender(ele, update) {
-            if (ele.nodeType !== 1) {
-                return;
-            }
-            ele = $(ele);
-            $.loop($.ksauiRenderTree, function (option, selector) {
-                ele.find(selector).map(function (el) {
-                    _documentRenderFun(option, el, selector, update);
-                });
-                ele.filter(selector).each((_, el) => {
-                    _documentRenderFun(option, el, selector, update);
-                });
-            });
-        }
-
-        var MutationObserver = window.MutationObserver || window.WebKitMutationObserver || window.MozMutationObserver;
-
-        var observer = new MutationObserver(function (Mut) {
-            $.loop(Mut, function (val) {
-                if (val.type === 'childList' && (val.addedNodes.length || val.removedNodes.length)) {
-                    _documentRender(val.target, val);
-                    $.loop(val.addedNodes, function (ele) {
-                        if (ele.nodeType === 1 && $.isIndom(ele)) {
-                            _documentRender(ele, val);
-                        }
-                    });
-                    $.loop(val.removedNodes, function (ele) {
-                        if (ele.nodeType === 1 && $.isIndom(ele)) {
-                            _documentRender(ele, val);
-                        }
-                    });
-                }else if(val.type ==='attributes'){
-                    _documentRender(val.target, val);
+                } else {
+                    complexRules.push(rule);
                 }
+            }
+
+            combinedSelector = Object.keys($.ksauiRenderTree).join(',');
+            observer && observe();
+        }
+
+        function observe() {
+            const names = Object.keys(attrIndex);
+            observer.observe(document.documentElement, names.length ? {
+                childList : true,
+                subtree : true,
+                attributes : true,
+                attributeFilter : names
+            } : {
+                childList : true,
+                subtree : true
             });
+        }
+
+        //单元素首次渲染 幂等
+        function renderOne(rule, ele) {
+            if (rule.rendered.has(ele)) return;
+            rule.rendered.add(ele);
+            rule.callback.call(ele, ele);
+        }
+
+        //命中一个元素的所有规则
+        function renderElement(ele) {
+            const rules = tagIndex[ele.tagName];
+            if (rules) {
+                for (let i = 0; i < rules.length; i++) {
+                    const rule = rules[i];
+                    if (!rule.rendered.has(ele) && ele.matches(rule.selector)) renderOne(rule, ele);
+                }
+            }
+            for (let i = 0; i < complexRules.length; i++) {
+                const rule = complexRules[i];
+                if (!rule.rendered.has(ele) && ele.matches(rule.selector)) renderOne(rule, ele);
+            }
+        }
+
+        //渲染一个根节点及其后代
+        function renderRoot(root) {
+            if (!root || root.nodeType !== 1 || !combinedSelector) return;
+            if (root.matches(combinedSelector)) renderElement(root);
+            const list = root.querySelectorAll(combinedSelector);
+            for (let i = 0; i < list.length; i++) renderElement(list[i]);
+        }
+
+        //属性变化 直接命中目标元素
+        function dispatchAttr(ele, name) {
+            const rules = attrIndex[name];
+            if (!rules) return;
+            const monitor = 'attr.' + name;
+            for (let i = 0; i < rules.length; i++) {
+                const rule = rules[i];
+                if (!ele.matches(rule.selector)) continue;
+                if (rule.rendered.has(ele)) {
+                    rule.callback.call(ele, ele, true, monitor);
+                } else {
+                    renderOne(rule, ele);
+                }
+            }
+        }
+
+        //子节点变化 通知最近的父级组件
+        function queueHtml(target) {
+            if (!htmlRules.length || !target || !target.closest) return;
+            htmlPending.add(target);
+            schedule();
+        }
+
+        function flush() {
+            scheduled = false;
+            const roots = Array.from(pending);
+            pending.clear();
+            for (let i = 0; i < roots.length; i++) {
+                $.isIndom(roots[i]) && renderRoot(roots[i]);
+            }
+
+            const targets = Array.from(htmlPending);
+            htmlPending.clear();
+            const done = new Set();
+            for (let i = 0; i < targets.length; i++) {
+                const target = targets[i];
+                for (let j = 0; j < htmlRules.length; j++) {
+                    const rule = htmlRules[j];
+                    const ele = target.closest(rule.selector);
+                    if (ele && !done.has(ele) && rule.rendered.has(ele) && $.isIndom(ele)) {
+                        done.add(ele);
+                        rule.callback.call(ele, ele, true, 'html');
+                    }
+                }
+            }
+            if (pending.size || htmlPending.size) schedule();
+        }
+
+        function schedule() {
+            if (scheduled) return;
+            scheduled = true;
+            if (window.queueMicrotask) {
+                queueMicrotask(flush);
+            } else {
+                Promise.resolve().then(flush);
+            }
+        }
+
+        function queueRoot(ele) {
+            if (ele && ele.nodeType === 1) {
+                pending.add(ele);
+                schedule();
+            }
+        }
+
+        observer = new MutationObserver(function (records) {
+            for (let i = 0; i < records.length; i++) {
+                const record = records[i];
+                if (record.type === 'attributes') {
+                    dispatchAttr(record.target, record.attributeName);
+                } else if (record.type === 'childList') {
+                    const added = record.addedNodes;
+                    if (added.length > 4 && record.target.nodeType === 1) {
+                        queueRoot(record.target); //批量插入只扫父级一次
+                    } else {
+                        for (let j = 0; j < added.length; j++) queueRoot(added[j]);
+                    }
+                    if (added.length || record.removedNodes.length) queueHtml(record.target);
+                }
+            }
         });
-        observer.observe(document, {
-            characterDataOldValue : true, //在文本在受监视节点上发生更改时记录节点文本的先前值
-            attributeOldValue : true, //记录属性旧值
-            attributes : true , //检测属性变动
-            childList : true , //检测子节点变动
-            subtree : true , //整个子孙节点变动
-        });
+
+        rebuildRenderIndex = buildIndex;
+        buildIndex();
+        renderRoot(document.documentElement); //先扫描已有节点
     }
 
     $.render = function (selector, func, monitor) {
-        var newMonitor = [];
-        $.loop($.explode(' ', monitor), function(val){
-            val = $.trim(val);
-            if(val){
-                newMonitor.push(val);
+        const monitorList = Array.isArray(monitor) ? monitor.slice() : [];
+        if (!Array.isArray(monitor)) {
+            $.loop($.explode(' ', monitor), function (val) {
+                val = $.trim($.trim(val), ',');
+                if (val) monitorList.push(val);
+            });
+        }
+
+        function createRule(sel, callback) {
+            try {
+                document.createDocumentFragment().querySelector(sel);
+            } catch (e) {
+                console.error('[KSAUI] 选择器无效：' + sel);
+                return null;
             }
-        });
+            return {
+                selector : sel,
+                callback : callback,
+                monitor : monitorList,
+                monitorAttrs : new Set(monitorList.filter(val => val.indexOf('attr.') === 0).map(val => val.slice(5))),
+                monitorHtml : monitorList.indexOf('html') !== -1,
+                rendered : new WeakSet()
+            };
+        }
 
         if ($.isObject(selector) && !func) {
             $.loop(selector, function (val, key) {
-                $.ksauiRenderTree[key] = {callback : val, monitor : newMonitor};
+                const rule = createRule(key, val);
+                rule && ($.ksauiRenderTree[key] = rule);
             });
         } else {
-            $.ksauiRenderTree[selector] = {callback : func, monitor : newMonitor};
+            const rule = createRule(selector, func);
+            rule && ($.ksauiRenderTree[selector] = rule);
         }
+        rebuildRenderIndex && rebuildRenderIndex();
     };
 
     /**
@@ -165,11 +302,11 @@
      * 后退检测到需要关闭的dom时会直接remove
      */
     $.BackEvent = function (id, showID) {
-        var $this = this;
+        const $this = this;
         $this.BackEventData = $this.BackEventData ? $this.BackEventData : {};
         $this.BackEventData.doms = $this.BackEventData.doms ? $this.BackEventData.doms : {};
-        var Url = window.location.href;
-        var idMrk = '#' + id;
+        const Url = window.location.href;
+        const idMrk = '#' + id;
         if (showID) {
             if (Url.indexOf(idMrk) == -1) {
                 //history.pushState('', '', Url+idMrk);
@@ -178,7 +315,7 @@
             $this.BackEventData.doms[id] = showID;
         } else {
             if (Url.indexOf(idMrk) != -1) {
-                var newevn = {};
+                const newevn = {};
                 $.loop($this.BackEventData.doms, function (v, k) {
                     if (k != id) {
                         newevn[k] = v;
@@ -193,15 +330,15 @@
         if (!$this.BackEventData.init) {
             $this.BackEventData.init = 1;
             $(window).on('popstate', function () {
-                var u = window.location.href.indexOf('#');
+                let u = window.location.href.indexOf('#');
                 u = u == -1 ? '' : window.location.href.substr(u);
-                var urlexps = {};
+                const urlexps = {};
                 $.loop($.explode('#', u), function (value) {
                     if (value) {
                         urlexps[value] = value;
                     }
                 });
-                var newevn = {};
+                const newevn = {};
                 $.loop($this.BackEventData.doms, function (v, k) {
                     if (!urlexps[k]) {
                         $.layerHide($(v).attr('key'));
@@ -220,7 +357,7 @@
      * @param {number} ime 是否立即执行一次 1=立刻执行 2=dom完毕执行 3=1、2同时
      */
     $.resize = function (Fun, ime) {
-        var $this = this;
+        const $this = this;
         if (ime == 1 || ime == 3) {
             Fun(window.innerWidth, window.innerHeight);
         } else if (ime == 2 || ime == 3) {
@@ -245,7 +382,7 @@
      */
     $.Cache = function (Key, Val, outTime) {
 
-        var timetamp = Math.round(new Date().getTime()/1000);
+        const timetamp = Math.round(new Date().getTime()/1000);
         if (typeof (Storage) !== "undefined") {
 
             if (typeof (Val) === 'string' && !Val) {//删除
@@ -267,8 +404,11 @@
                 return $.Cache(Key);
             } else {//获取
                 //如果存在过期时间 则检查是否过期
-                var _Expired = localStorage.getItem(Key+'_Expired');
+                const _Expired = localStorage.getItem(Key+'_Expired');
                 if(_Expired && _Expired < timetamp){
+                    localStorage.removeItem(Key);
+                    localStorage.removeItem(Key + '_jsjson');
+                    localStorage.removeItem(Key + '_Expired');
                     return;
                 }
                 Val = localStorage.getItem(Key);
@@ -288,7 +428,7 @@
     $.Position = function (centerObj, fellows) {
         centerObj = $(centerObj);
         fellows = $(fellows);
-        var offset = {left : centerObj.offset().left, top : (centerObj.offset().top + centerObj.height(true))};
+        const offset = {left : centerObj.offset().left, top : (centerObj.offset().top + centerObj.height(true))};
         if (offset.left > this.W - fellows.width(true)) {
             offset.left = offset.left - fellows.width(true) - centerObj.height(true);
         }
@@ -305,7 +445,7 @@
         if (!typeof (window.parent)) {
             return;
         }
-        var id = $('body').attr('parentlayerid');
+        const id = $('body').attr('parentlayerid');
         if (id) {
             window.parent.$.layerHide(id);
         }
@@ -317,7 +457,7 @@
      */
     $.layerHide = function (Id, Fun) {
         $('body').removeClass('ks-body-layer-overflow');
-        var o;
+        let o;
         if (!Id) {
             return;
         }
@@ -325,9 +465,9 @@
         if (!o.length) {
             return;
         }
-        var option = LayerObject[Id] ? LayerObject[Id].option : {};
+        const option = LayerObject[Id] ? LayerObject[Id].option : {};
         if (Id) {
-            var coverEle = o.next('[data-layer-key="' + Id + '"]');
+            const coverEle = o.next('[data-layer-key="' + Id + '"]');
             o.addClass('ks-anim-hide');
             coverEle.addClass('ks-anim-fadeout');
             if($.layerHideBackEvent === undefined || $.layerHideBackEvent) {
@@ -367,16 +507,16 @@
      * @param {func} initFun 初始化后回调函数（可选，可在参数1通过json配置）
      * @returns {k.fn.init}
      */
-    var LayerObject = {};
+    const LayerObject = {};
     $.layer = function (option, pos, cover, showFun, closeFun, btnFun, initFun) {
 
-        var EL = $(option.el || 'body');
-        var ELoffset = EL.offset();
+        const EL = $(option.el || 'body');
+        const ELoffset = EL.offset();
         //EL尺寸与位置
-        var ELSize = {W : EL.width(true), H : EL.height(true), L : ELoffset.left, T : ELoffset.top};
+        const ELSize = {W : EL.width(true), H : EL.height(true), L : ELoffset.left, T : ELoffset.top};
 
         //layer动画样式名称
-        var layerAnim = {
+        const layerAnim = {
             0 : 'ks-anim-up',
             1 : 'ks-anim-right',
             2 : 'ks-anim-down',
@@ -390,14 +530,14 @@
             '00' : 'ks-anim-left',
         };
 
-        var R = {
+        const R = {
             ID : 1,
             layer : null, //当前layer KSA对象
             obj : {},
             isCache : false,
             autoCloseObj : null, //自动关闭 setTimeout对象
             init : function(){
-                var _this = this;
+                const _this = this;
                 if(option.cache){
                     //从缓存抽取layer
                     $.loop(LayerObject, function(val){
@@ -477,12 +617,11 @@
             //layer 尺寸、位置处理
             pos : function() {
 
-                var _this = this;
-                var style = {};
-                var pos = option.pos;
+                const _this = this;
+                const style = {};
+                const pos = option.pos;
                 _this.countSize();
-                var w = _this.obj.width,
-                    h = _this.obj.height;
+                const w = _this.obj.width, h = _this.obj.height;
                 if ($.inArray(pos, ['00', 1, 2, 3, 4, 5, 6, 7, 8, 9])) {
                     if ($.inArray(pos, [1, 4, 7])) {
                         style.left = 0;
@@ -516,15 +655,11 @@
                     }
                     //如果定位不是既定位置 则认为是一个选择器 自适应定位
                 } else {
-                    var trigger = $(pos),
-                        teiggerW = trigger.width(true),
-                        teiggerH = trigger.height(true),
-                        layerW = this.layer.width(true),
-                        layerH = this.layer.height(true);
+                    const trigger = $(pos), teiggerW = trigger.width(true), teiggerH = trigger.height(true), layerW = this.layer.width(true), layerH = this.layer.height(true);
                     style.left = trigger.offset().left;
                     style.top = trigger.offset().top + teiggerH;
 
-                    var seH = trigger.offset().top - $(document).scrollTop() + teiggerH + layerH;
+                    const seH = trigger.offset().top - $(document).scrollTop() + teiggerH + layerH;
                     if (ELSize.W - (style.left + layerW) < 0) {
                         style.left = style.left - layerW + teiggerW;
                     }
@@ -544,10 +679,10 @@
             },
             //创建DOM
             createDom : function(){
-                var _this = this;
+                const _this = this;
                 $.ZINDEX += 10;
-                var id = $.ZINDEX;
-                var dom = '';
+                const id = $.ZINDEX;
+                let dom = '';
                 //关闭按钮
                 if (option.closeBtn) {
                     dom += '<span class="ks-layer-close" icon="close"></span>';
@@ -559,7 +694,7 @@
                 dom += '<div class="ks-layer-content"></div>';
                 //按钮处理
                 if (option.btn) {
-                    var s = '';
+                    let s = '';
                     if ($.isString(option.btn)) {
                         s += $.tag('ks-btn', {'data-btn-index' : 0}, option.btn);
                     } else {
@@ -571,7 +706,7 @@
                     dom += s ? '<div class="ks-layer-bottom">' + s + '</div>' : '';
                 }
 
-                var pos = $.isObject(option.pos) ? 0 : option.pos;
+                const pos = $.isObject(option.pos) ? 0 : option.pos;
                 dom = $.tag('div', {
                     class : ('ks-layer ' + option.class),
                     pos : pos,
@@ -630,7 +765,7 @@
                 //底部按钮处理
                 if (option.btn) {
                     dom.find('.ks-layer-bottom > ks-btn').click(function () {
-                        var t = $(this);
+                        const t = $(this);
                         if (!t.disabled() && (!option.btnFun || (typeof (option.btnFun) == 'function' && option.btnFun.call(_this, t.data('btn-index'), dom) !== false))) {
                             option.cancel = t.data('btn-index') ==='cancel';
                             _this.close();
@@ -643,7 +778,7 @@
                     if(option.coverClass){
                         option.coverClass = ' '+option.coverClass;
                     }
-                    var cover = $('<div class="ks-layer-cover'+(option.coverClass ? option.coverClass : '')+'" data-layer-key="' + id + '" style="z-index: ' + (id - 5) + '"></div>');
+                    const cover = $('<div class="ks-layer-cover'+(option.coverClass ? option.coverClass : '')+'" data-layer-key="' + id + '" style="z-index: ' + (id - 5) + '"></div>');
                     _this.obj.coverDom = cover[0];
                     cover.css($.arrayMerge({
                         top : 0,
@@ -652,7 +787,7 @@
                         left : 0
                     }, $.isObject(option.cover) ? option.cover : {}));
                     if(option.cover >1){
-                        var coverEvent = ($.isMobile ? 'touchend' : option.cover == 3 ? 'dblclick' : option.cover == 2 ? 'click' : '');
+                        const coverEvent = ($.isMobile ? 'touchend' : option.cover == 3 ? 'dblclick' : option.cover == 2 ? 'click' : '');
                         //触发事件
                         coverEvent && cover.on(coverEvent, function () {
                                 _this.close();
@@ -666,9 +801,9 @@
                 $.isFunction(option.init) && option.init(dom, id);
             },
             sizeInit : function () {
-                var style = {};
+                const style = {};
                 //内容区最大高度处理
-                var cententMaxH = $.H;
+                let cententMaxH = $.H;
                 if (option.title) {
                     cententMaxH -= this.layer.children('.ks-layer-title').height(true, true);
                 }
@@ -690,6 +825,9 @@
                         style['max-height'] = cententMaxH * $.floatval(style['max-height']) / 100;
                     }
                 }
+                if (option.maxWidth) {
+                    style['max-width'] = option.maxWidth;
+                }
 
                 if (option.width) {
                     style.width = option.width;
@@ -702,10 +840,9 @@
                 this.layer.children('.ks-layer-content').css(style);
             },
             show : function() {
-                var _this = this;
+                const _this = this;
 
-                var pos = _this.obj.pos,
-                    id = _this.ID;
+                const pos = _this.obj.pos, id = _this.ID;
 
                 if (!$.isset(option.bodyOver) || option.bodyOver) {
                     $(EL).addClass('ks-body-layer-overflow');
@@ -744,7 +881,7 @@
                 $(document).off('keydown.ks-layer').on('keydown.ks-layer', function (e) {
                     if (e.keyCode == 27) {
                         //关闭浮动窗口
-                        var o = $('.ks-layer').last();
+                        const o = $('.ks-layer').last();
                         if (o.length) {
                             $.layerHide(o.attr('key'));
                         }
@@ -772,8 +909,9 @@
      * 表单框    参数：    1=form 2=标题 3=数据 4=确认回调函数 5=按钮文字
      */
     $.Dialog = function (type) {
-        var p = arguments;
-        var op = {class : 'ks-Dialog ks-Dialog'};
+        const p = arguments;
+        const op = {class : 'ks-Dialog ks-Dialog'};
+        let callFun;
         switch (true) {
             //成功|失败 参数：2=内容 3=关闭回调函数 4=按钮文字
             case $.inArray(type, ['success', 'error', 'warning', 'info']):
@@ -835,7 +973,8 @@
 
             //确认 参数： 2=标题 3=内容 4=确认回调函数 5=按钮文字
             case type == 'confirm':
-                var btn = p[4], callFun = p[3];
+                let btn = p[4];
+                callFun = p[3];
                 btn = btn && $.isString(btn) ? {'confirm' : btn} : (btn || {'cancel' : '取消', 'confirm' : '确认:primary'});
                 op.title = p[1];
                 op.content = p[2];
@@ -863,12 +1002,12 @@
              *
              */
             case type =='prompt':
-                var callFun = p[4];
+                callFun = p[4];
                 op.title = p[1];
-                var tpes = ['text','textarea','textarea','password'];
-                var p6 = p[5] || 0;
-                var ty = tpes[p6];
-                var isArea = $.inArray(p6, [1,2]);
+                const tpes = ['text','textarea','textarea','password'];
+                const p6 = p[5] || 0;
+                const ty = tpes[p6];
+                const isArea = $.inArray(p6, [1,2]);
                 if(isArea){
                     op.content = $.tag(ty, {type:'ks-'+ty, placeholder:p[2], auto: p6 == 2 }, p[3]);
                 }else{
@@ -889,16 +1028,16 @@
                 op.maxWidth = '80%';
                 op.btnFun = function (a, d) {
                     if (a == 'confirm' && typeof (callFun) == 'function') {
-                        var inpt = d.find(isArea ? 'textarea' : 'input');
-                        var val = inpt.eq(0).val();
+                        const inpt = d.find(isArea ? 'textarea' : 'input');
+                        let val = inpt.eq(0).val();
                         val = val ? val : '';
                         if(p6 == 3){
-                            var in2val = inpt.eq(1).val();
+                            const in2val = inpt.eq(1).val();
                             if(!val || !in2val || val !== in2val){
                                 $.toast('请输入密码，且两次须相同');
                                 return false;
                             }
-                            var oldval = inpt.eq(2).val();
+                            const oldval = inpt.eq(2).val();
                             if(!oldval){
                                 $.toast('请输入旧密码');
                                 return false;
@@ -921,10 +1060,10 @@
             ]
         */
             case type == 'form':
-                var H = $.createForm(p[2]);
-                var submitConfirm = p[2].confirm;
+                const H = $.createForm(p[2]);
+                let submitConfirm = p[2].confirm;
 
-                var callFun = p[3];
+                callFun = p[3];
                 op.title = p[1];
                 op.content = H;
                 op.close = null;
@@ -935,7 +1074,7 @@
                     function callf(){
                         if(p[2].action){
                             layer.find('form').formSubmit(function(res, sdt){
-                                var callR;
+                                let callR;
                                 if(callFun) {
                                     callR = callFun.apply(layer, arguments);
                                 }
@@ -972,7 +1111,7 @@
                     layer.find('form').submit(function (e) {
                         e.stop();
                         /*
-                        var ts = this;
+                        const ts = this;
                         $(ts).formSubmit(function (d, sdt) {
                             callFun && callFun.apply(ts, arguments);
                             if (sdt.success) {
@@ -990,18 +1129,18 @@
                 }
                 break;
             case type == 'smscode' :
-                var param = p[2];
+                const param = p[2];
                 op.title = '请输入短信验证码';
                 op.content = '';
                 if(p[1]){
                     op.content += '<div class="ks-mb">'+p[1]+'</div>';
                 }
                 op.content += '<div><ks-input-group><input type="ks-text" name="code" value="" placeholder="请输入"><ks-btn>重新发送</ks-btn></ks-input-group></div>';
-                var callData = {};
+                let callData = {};
                 op.init = function(ly){
-                    var btn = ly.find('.ks-layer-content ks-btn');
-                    var input = ly.find('input[name=code]');
-                    var _send = function(){
+                    const btn = ly.find('.ks-layer-content ks-btn');
+                    const input = ly.find('input[name=code]');
+                    const _send = function(){
                         if(btn.disabled()){
                             return;
                         }
@@ -1011,11 +1150,11 @@
                             if(res.success){
                                 input.val('');
                                 callData = res;
-                                var sendTime = res.sendTime;
+                                let sendTime = res.sendTime;
                                 sendTime --;
                                 btn.disabled(true).text('重新发送('+sendTime+'秒)');
                                 ly.layer.pos();
-                                var s =window.setInterval(function(){
+                                const s =window.setInterval(function(){
                                     if(sendTime === 0 ){
                                         window.clearInterval(s);
                                         btn.disabled(false).text('重新发送');
@@ -1031,14 +1170,14 @@
                         }, function(){
                             btn.disabled(false).text('重新发送');
                         });
-                    }
+                    };
                     btn.click(_send);
                     _send();
                 }
-                var callFun = p[3];
+                callFun = p[3];
                 op.btn = {cancel:'取消', confirm:'确认'};
                 op.btnFun = function(a, ly){
-                    var input = ly.find('input[name=code]');
+                    const input = ly.find('input[name=code]');
                     if (a == 'confirm' && typeof (callFun) == 'function') {
                         callData.code = input.val() || '';
                         if(!callData.code){
@@ -1120,7 +1259,7 @@
      * @param option 参数同layer
      */
     $.openWindow = function (option) {
-        var h = '<div class="ks-hdbar">';
+        let h = '<div class="ks-hdbar">';
         if (option.backBtn === null || option.backBtn !== false) {
             h += '<span icon="back" onclick="window.history.go(-1);"></span>';
         }
@@ -1158,8 +1297,8 @@
             str = str.replace(/日|秒/g, '');
         }
 
-        var date = str ? new Date(str) : new Date();
-        var obj = {
+        const date = str ? new Date(str) : new Date();
+        const obj = {
             'Y' : date.getFullYear(),
             'm' : (date.getMonth() + 1),
             'd' : date.getDate(),
@@ -1184,7 +1323,7 @@
 
     //指定日期星期几
     $.week = function (y, m, d) {
-        var w = new Date(y + '-' + m + '-' + d).getDay();
+        const w = new Date(y + '-' + m + '-' + d).getDay();
         return w == 0 ? 7 : w; //周日序号为7
     };
 
@@ -1255,7 +1394,7 @@
         hex = hex.replace(/^#/, '');
 
         // 将颜色代码分解为r、g、b和alpha（如果存在）部分
-        var r, g, b;
+        let r, g, b;
 
         if (hex.length === 3) {
             // 处理缩写的颜色代码（例如：#RGB）
@@ -1307,13 +1446,13 @@
         let a = rgba.a >=0 ? rgba.a : 1;
 
         // 计算最大值和最小值
-        var max = Math.max(r, g, b);
-        var min = Math.min(r, g, b);
+        const max = Math.max(r, g, b);
+        const min = Math.min(r, g, b);
 
         // 计算亮度（brightness）
-        var brightness = (max / 255) * 100;
+        const brightness = (max / 255) * 100;
 
-        var hue, saturation;
+        let hue, saturation;
 
         if (max === 0) {
             // 如果最大值为0，则饱和度为0，色调无意义
@@ -1343,7 +1482,7 @@
      * @returns {{a: number, r: number, b: number, g: number}}
      */
     $.hsb2rgba = function(hsb={}) {
-        var rgba = {}; // 改为RGBA对象
+        const rgba = {}; // 改为RGBA对象
         h = Math.round(hsb.h);
         s = Math.round(hsb.s * 255 / 100);
         b = Math.round(hsb.b * 255 / 100);
@@ -1352,9 +1491,9 @@
         if (s == 0) {
             rgba.r = rgba.g = rgba.b = b;
         } else {
-            var t1 = b;
-            var t2 = (255 - s) * b / 255;
-            var t3 = (t1 - t2) * (h % 60) / 60;
+            const t1 = b;
+            const t2 = (255 - s) * b / 255;
+            const t3 = (t1 - t2) * (h % 60) / 60;
 
             if (h == 360) h = 0;
 
@@ -1421,7 +1560,7 @@
         if(postdata && contentType == 'GET'){
             contentType = 'POST';
         }
-        var option = {
+        const option = {
             type : contentType,
             url : url,
             dataType : datatype,
@@ -1615,7 +1754,7 @@
      */
     $.image_equal = function (srcWidth, srcHeight, maxWidth, maxHeight) {
         // 计算宽高比
-        var ratio = Math.min(maxWidth / srcWidth, maxHeight / srcHeight);
+        const ratio = Math.min(maxWidth / srcWidth, maxHeight / srcHeight);
 
         // 根据比例计算新的宽高
         return {
@@ -1932,20 +2071,20 @@
      * @returns {Boolean}
      */
     $.plugin.formSubmit = function (callFun) {
-        var ths = this, obj = ths.eq(0);
+        const ths = this, obj = ths.eq(0);
         if(!obj.length){
             return false;
         }
-        var confirmTxt = obj.attr('confirm');
+        let confirmTxt = obj.attr('confirm');
         if(confirmTxt ===''){
             confirmTxt = '确认要提交该信息吗？';
         }
 
-        var _submit = function(){
-                var btn = obj.find('button[type=submit], input[type=submit], ks-btn[submit]');
-                var btnTxt = btn.html();
+        const _submit = function(){
+                const btn = obj.find('button[type=submit], input[type=submit], ks-btn[submit]');
+                const btnTxt = btn.html();
                 btn.addClass('btn-load').disabled(true).text(btnTxt);
-                var formData = obj.formData(true);
+                const formData = obj.formData(true);
                 if (obj.attr('id')) {
                     formData.append('FORMID', obj.attr('id'));
                 }
@@ -1972,7 +2111,7 @@
                     btn.removeClass('btn-load').disabled(false).html(btnTxt);
                 }, 30 * 1000);
                 */
-        }
+        };
         if(confirmTxt){
             $.Dialog('confirm', '操作提示', confirmTxt, _submit);
         }else{
@@ -1994,7 +2133,7 @@
      */
     $.upload = function (name, files, url, callFun, progressFunc, errFunc) {
         name = name ? name : 'upload';
-        var formData = new FormData();
+        const formData = new FormData();
         if(files instanceof Blob) {
             formData.append(name, files);
         }else{
@@ -2025,7 +2164,7 @@
      * @returns {string} 返回一个标签html源码
      */
     $.tag = function (tp, dt, txt, ed) {
-        var h = '<' + tp;
+        let h = '<' + tp;
         $.loop(dt, function (v, k) {
             v = v === undefined ? null : v;
             v = v === true ? k : v;
@@ -2054,14 +2193,14 @@
      * @param callFun 回调函数 参数1=当前值 参数2=当前文字 参数3=当前值数据 参数4=当前item对象 参数5=当前event
      */
     $.plugin.listSelect = function (callFun) {
-        var $this = this;
-        var isMultiple = $.isset($this.attr('multiple'));
+        const $this = this;
+        const isMultiple = $.isset($this.attr('multiple'));
 
         $this.find('ks-list-item').click(function (e) {
             if ($this.disabled()) {
                 return;
             }
-            var T = $(this);
+            const T = $(this);
             //如果当前已选择或禁用状态则不做任何响应
             if (T.hasClass('ks-select-optgroup-title') || T.disabled()) {
                 return false;
@@ -2077,7 +2216,7 @@
             } else {
                 T.selected(true).siblings().selected(false);
             }
-            var txtM = {};
+            const txtM = {};
             $this.find('ks-list-item[selected]').each(function (_, l) {
                 l = $(l);
                 txtM[l.attr('value')] = T.attr('_text') || T.attr('text') || T.text();
@@ -2097,7 +2236,7 @@
      * @returns {[H|*|jQuery|HTMLElement, *, string]}
      */
     $.selectToHtml = function (element, multiple) {
-        var data, defvalue, select, Nums = 0;
+        let data, defvalue, select, Nums = 0;
         //如果传入的是json数据
         if ($.isObjectPlain(element)) {
             data = element;
@@ -2118,11 +2257,12 @@
 
         //将select元素转为JSON数据
         function option2json(o) {
-            var n = 0, dt = [];
+            let n = 0;
+            const dt = [];
             o.children().each(function (i, t) {
                 t = $(t);
-                var attr = t.attr();
-                var v = {
+                const attr = t.attr();
+                const v = {
                     value : attr.value || '',
                     title : attr.title || '',
                     text : t.text() || '',
@@ -2148,7 +2288,7 @@
 
         //将JSON数据转换为HTML菜单列表
         function options(dt) {
-            var h = '';
+            let h = '';
             $.loop(dt, function (value, key) {
                 if (value.option) {
                     h += '<ks-list-item class="ks-select-optgroup-title"><strong>' + (value.text) + '</strong><ks-list class="ks-list-select" ' + (multiple ? ' multiple="multiple"' : '') + '>' + options(value.option) + '</ks-list></ks-list-item>';
@@ -2177,9 +2317,9 @@
 
     //将JSON数据转换为HTML菜单列表
     function select_json_html(dt, defvalue, multiple) {
-        var h = '';
-        var dtArr = $.isArray(dt);
-        var isSelected = false;
+        let h = '';
+        const dtArr = $.isArray(dt);
+        const isSelected = false;
         $.loop(dt.option, function (value, key) {
             if (!value.option) {
                 if(!multiple && value.selected){
@@ -2203,7 +2343,7 @@
                 if (!value.selected) {
                     value.selected = null;
                 }
-                var txt = $.isset(value.label) ? value.label : value.content;
+                const txt = $.isset(value.label) ? value.label : value.content;
                 delete value.content;
                 h += $.tag('ks-list-item', value, txt);
             }
@@ -2216,10 +2356,10 @@
         select = $(select);
 
         defValue = Nums === 0 ? select.val() : defValue;
-        var json = select.attr() || {};
+        const json = select.attr() || {};
         json.option = [];
         select.children().map(function (el) {
-            var v;
+            let v;
             if (el.tagName == 'OPTGROUP') {
                 v = select_html_json(el, defValue, Nums);
             } else {
@@ -2271,13 +2411,13 @@
      * @param {json} layerOption layer配置参数
      */
     $.plugin.showSelect = function (data, callFun, multiple, layerOption) {
-        var btn = $(this[0]), isBtnInput = this[0].tagName === 'INPUT';
+        const btn = $(this[0]), isBtnInput = this[0].tagName === 'INPUT';
         //触发按钮被禁用时不响应
         if (btn.disabled()) {
             return;
         }
 
-        var layerID = btn.data('layer-id');
+        let layerID = btn.data('layer-id');
 
         function _close() {
             layerID && $.layerHide(layerID);
@@ -2315,7 +2455,7 @@
                 }
                 layerID = layer.layerID;
                 btn.data('layer-id', layerID).active(true);
-                var d = layer.find('.ks-layer-content');
+                const d = layer.find('.ks-layer-content');
                 //自动定位到已选择区域
                 if (d.find('ks-list-item[selected]').length) {
                     d.scrollTop(d.find('ks-list-item[selected]').eq(0).offset().top - d.offset().top - d.find('ks-list-item').eq(0).height());
@@ -2358,7 +2498,7 @@
             hide : _close
         }, layerOption, {class : 'ks-layer-select'});
         $('.ks-layer-select').remove();
-        var Lay = $.layer(layerOption);
+        const Lay = $.layer(layerOption);
         layerID = Lay.id;
         return Lay;
     };
@@ -2370,17 +2510,17 @@
      * @param callFun 回调函数
      */
     $.showDate = function (target, format, callFun) {
-        var $this = this;
+        const $this = this;
         target = $(target);
-        var input = target[0] && target[0].tagName == 'INPUT' ? target : null;
+        const input = target[0] && target[0].tagName == 'INPUT' ? target : null;
         if (target.data('layer-id')) {
             $.layerHide(target.data('layer-id'));
             return;
         }
         format = format ? format : (target.attr('format') || 'Y-m-d H:i');
-        var defYmd = input ? input.val() : target.attr('value');
+        const defYmd = input ? input.val() : target.attr('value');
         //class名称
-        var cl = {
+        const cl = {
             a : 'ks-calendar',
             b : 'ks-calendar-t',
             c : 'ks-calendar-ul',
@@ -2388,47 +2528,48 @@
             e : 'ks-calendar-time',
         };
         //格式判断
-        var isy = format.indexOf('Y') != -1, //是否需要年月日
-            ismd = format.indexOf('m') != -1 && format.indexOf('d') != -1,
-            isymd = isy && ismd,
-            isHi = format.indexOf('H') != -1 && format.indexOf('i') != -1,
-            isHis = isHi && format.indexOf('s') != -1;
+        const //是否需要年月日
+              isy = format.indexOf('Y') != -1,
+              ismd = format.indexOf('m') != -1 && format.indexOf('d') != -1,
+              isymd = isy && ismd,
+              isHi = format.indexOf('H') != -1 && format.indexOf('i') != -1,
+              isHis = isHi && format.indexOf('s') != -1;
 
         function monthHtml(str) {
             str = str && !ismd ? defYmd + ' ' + str : str;
-            var dt = $this.times(str);
+            const dt = $this.times(str);
             if (!dt.Y || !dt.m) {
                 return;
             }
             //上个月
-            var Html = '',
-                ly = dt.Y, //今年值
+            let Html = '',
+                //今年值
+                ly = dt.Y,
                 lm = parseInt(dt.m) - 1; //上月值
             if (lm < 1) {
                 lm = 12;
                 ly--;
             }
 
-            var lastDay = $this.days(ly, lm),
-                week = $this.week(ly, lm, lastDay);
+            const lastDay = $this.days(ly, lm), week = $this.week(ly, lm, lastDay);
 
             //天数排列
             Html += '<em>一</em><em>二</em><em>三</em><em>四</em><em>五</em><em>六</em><em>日</em>';
             //上月处理
-            var u = 0;
-            for (var i = (lastDay - week + 1); i <= lastDay; i++) {
+            let u = 0;
+            for (let i = (lastDay - week + 1); i <= lastDay; i++) {
                 Html += '<i class="_" data-value="' + ly + '-' + lm + '-' + i + '">' + i + '</i>';
                 u++;
             }
             //当月天数
-            for (var i = 1; i <= $this.days(dt.Y, dt.m); i++) {
+            for (let i = 1; i <= $this.days(dt.Y, dt.m); i++) {
                 Html += '<i class="' + (i == dt.d ? ' a' : '') + '" data-value="' + dt.Y + '-' + dt.m + '-' + i + '">' + i + '</i>';
                 u++;
             }
             //下月天数补偿 让日历始终显示6周 42天
             u = (42 - u);
             if (u > 0) {
-                var ny = dt.Y, nm = dt.m;
+                let ny = dt.Y, nm = dt.m;
                 nm++;
                 if (nm > 12) {
                     nm = 1;
@@ -2444,8 +2585,8 @@
         }
 
 
-        var dt = monthHtml(defYmd);
-        var TimeHtml = '';
+        const dt = monthHtml(defYmd);
+        let TimeHtml = '';
         if (isHi) {
             TimeHtml = '<div class="' + cl.d + ' ks-clear">';
             TimeHtml += '<div class="' + cl.e + '">';
@@ -2462,7 +2603,7 @@
             TimeHtml += '</div>';
         }
 
-        var H = '<div class="' + cl.a + '" data-y="' + dt.Y + '" data-m="' + dt.m + '" data-d="' + dt.d + '">';
+        let H = '<div class="' + cl.a + '" data-y="' + dt.Y + '" data-m="' + dt.m + '" data-d="' + dt.d + '">';
         if (isymd) {
             H += '<div class="' + cl.b + '"><i icon="arrow-left-s-fill"></i><i icon="arrow-left-s"></i><em>' + dt.Y + '年</em><em>' + dt.m + '月</em><i icon="arrow-right-s"></i><i icon="arrow-right-s-fill"></i></div><div class="' + cl.c + '">' + dt.html + '</div>';
         }
@@ -2479,7 +2620,7 @@
             show : function (layer) {
                 target.data('layer-id', layer.layerID);
                 //将dom pop对象转为子级日历
-                var dom = layer.find('.' + cl.a);
+                const dom = layer.find('.' + cl.a);
                 //阻止冒泡
                 layer.click(function (e) {
                     e.stopPropagation();
@@ -2492,12 +2633,12 @@
 
                 //获取当前日历生成的时间并写入到触发对象中
                 function sput() {
-                    var v = defYmd;
+                    let v = defYmd;
                     if (format.indexOf('m') != -1) {
                         v = dom.find('.' + cl.c + ' i.a').data('value');
                     }
                     if (isHi) {
-                        var b = dom.find('.' + cl.e + ' input');
+                        const b = dom.find('.' + cl.e + ' input');
                         if (b.length) {
                             v += ' ' + b.eq(0).val() + ':' + b.eq(1).val();
                             if (isHis) {
@@ -2505,7 +2646,7 @@
                             }
                         }
                     }
-                    var h = $this.times(v);
+                    const h = $this.times(v);
                     v = format.replace('Y', h.Y).replace('m', h.m).replace('d', h.d).replace('H', h.H).replace('i', h.i).replace('s', h.s);
                     if(input) {
                         input.val(v);
@@ -2532,8 +2673,10 @@
                 ulevent();
                 //标题栏年月按钮事件
                 dom.find('.' + cl.b + ' i').click(function () {
-                    var N = $(this).index();
-                    var y = parseInt(dom.data('y')), m = parseInt(dom.data('m')), d = parseInt(dom.data('d'));
+                    const N = $(this).index();
+                    let y = parseInt(dom.data('y'));
+                    let m = parseInt(dom.data('m'));
+                    const d = parseInt(dom.data('d'));
                     //切换上一年
                     if (N == 0) {
                         y--;
@@ -2555,7 +2698,7 @@
                         }
                     }
                     dom.data({y : y, m : m});
-                    var em = $(this).siblings('em');
+                    const em = $(this).siblings('em');
                     em.eq(0).text(y + '年');
                     em.eq(1).text(m + '月');
                     dom.find('.' + cl.c).html(monthHtml(y + '-' + m + '-' + d).html);
@@ -2623,7 +2766,7 @@
      ]
      */
     $.plugin.showMenu = function (action, options) {
-        var btns = this;
+        const btns = this;
 
         function _funShow() {
             if (btns.active()) {
@@ -2640,7 +2783,7 @@
                     layer.addClass('ks-layer-showmenu');
                     //监听点击事件 自动关闭
                     if (action === 'hover') {
-                        var layerCloseEvn;
+                        let layerCloseEvn;
                         btns.push(layer).hover(function () {
                             layerCloseEvn && window.clearTimeout(layerCloseEvn);
                         }, function () {
@@ -2667,8 +2810,8 @@
             });
         }
 
-        var isHtml = $.isString(options);
-        var content = '';
+        const isHtml = $.isString(options);
+        let content = '';
         if (isHtml) {
             content = options;
         } else {
@@ -2688,8 +2831,8 @@
             content = $(content);
             content.filter('[dropdown-event-key]').map(function (ele) {
                 ele = $(ele);
-                var key = ele.attr('dropdown-event-key');
-                var op = options[key];
+                const key = ele.attr('dropdown-event-key');
+                const op = options[key];
                 if (op) {
                     op.event && ele.click(op.event);
                 }
@@ -2723,8 +2866,8 @@
      * @param {url} apiUrl API接口地址 - 默认common/area，每组地区数据返回格式参考defDt介绍
      */
     $.plugin.area = function (tit, defDt, callFun, maxLevel, apiUrl) {
-        var btn = $(this[0]);
-        var layerID = 0;
+        const btn = $(this[0]);
+        let layerID = 0;
         if (btn.data('layer-id')) {
             layerID = btn.data('layer-id');
             _close();
@@ -2732,13 +2875,13 @@
         }
 
         tit = tit ? tit : '设置地区信息';
-        var _APIurl = apiUrl ? apiUrl : 'common/area';
+        const _APIurl = apiUrl ? apiUrl : 'common/area';
         maxLevel = maxLevel >= 0 && maxLevel < 4 ? maxLevel : 4;
-        var Ts = ['选择省份/地区', '选择城市', '选择区/县', '选择城镇', '选择街道'];
-        var Fk = ['province', 'city', 'area', 'town'];
-        var level = 0;
+        const Ts = ['选择省份/地区', '选择城市', '选择区/县', '选择城镇', '选择街道'];
+        const Fk = ['province', 'city', 'area', 'town'];
+        let level = 0;
 
-        var Dom;
+        let Dom;
 
         function _close(layerID) {
             $.layerHide(layerID);
@@ -2747,12 +2890,12 @@
 
         //获取当前已选择地区数据并组合为JSON 回调给callFun
         function __callDt(currID, end) {
-            var dt = {current : {}, data : {}, isEnd : end ? 1 : 0};
+            const dt = {current : {}, data : {}, isEnd : end ? 1 : 0};
             Dom.find('.ks-area-layer-btn p').each(function (i, ele) {
                 ele = $(ele);
-                var f = ele.attr('field');
+                const f = ele.attr('field');
                 if (ele.attr('val')) {
-                    var v = {id : ele.attr('val'), name : ele.text(), level : i, field : f};
+                    const v = {id : ele.attr('val'), name : ele.text(), level : i, field : f};
                     if (currID && currID == ele.attr('val')) {
                         dt.current = v;
                     }
@@ -2767,7 +2910,7 @@
         function g(upID, currID) {
             upID = upID ? upID : '';
             $.API(_APIurl, {id : upID, level : level}, function (data) {
-                var H = '';
+                let H = '';
                 $.loop(data, function (val) {
                     H += $.tag('ks-list-item', {
                         upid : upID,
@@ -2784,11 +2927,11 @@
                     Dom.find('.ks-area-layer-c').html(H);
                     //计算地区列表区域的高度 以适应滚动窗口
                     (function () {
-                        var h = Dom.height(true);
-                        var o = Dom.find('.ks-area-layer-c');
+                        const h = Dom.height(true);
+                        const o = Dom.find('.ks-area-layer-c');
                         o.height(h - Dom.find('.ks-area-layer-btn').height(true));
 
-                        var p = o.find('ks-list-item[selected]');
+                        const p = o.find('ks-list-item[selected]');
                         if (p.length) {
                             o.scrollTop(p.index() * p.height(true));
                         } else {
@@ -2797,9 +2940,9 @@
                     })();
                     //列表选项 点击事件
                     Dom.find('.ks-list-select').listSelect(function (val, txt, valdata, t, e) {
-                        var id = t.attr('val');
+                        const id = t.attr('val');
                         t.selected(true).siblings().removeAttr('selected');
-                        var bt = Dom.find('.ks-area-layer-btn').find('p').eq(level);
+                        const bt = Dom.find('.ks-area-layer-btn').find('p').eq(level);
                         bt.text(txt).attr({upid : t.attr('upid'), 'val' : id, 'field' : Fk[level]}).show();
                         bt.next().attr('upid', id).html('<span class="ks-text-gray">' + Ts[level + 1] + '</span>').show();
 
@@ -2840,9 +2983,9 @@
 
                 //默认数据处理
                 if (defDt) {
-                    var p = layer.find('.ks-area-layer-btn p');
-                    var defEnd = {};
-                    var upid = 0;
+                    const p = layer.find('.ks-area-layer-btn p');
+                    let defEnd = {};
+                    let upid = 0;
                     $.loop(defDt, function (val, k) {
                         upid = k > 0 ? defDt[(k - 1)].id : 0;
                         p.eq(val.level).text(val.name).attr({
@@ -2862,7 +3005,7 @@
 
                 //已选择地区增加点击事件 点击后选择下级地区
                 layer.find('.ks-area-layer-btn p').click(function () {
-                    var t = $(this);
+                    const t = $(this);
                     level = t.index();
                     t.nextAll().text('').removeClass('a').attr('upid', '').attr('val', '').hide();
                     g(t.attr('upid'), t.attr('val'));
@@ -2906,7 +3049,7 @@
         function _Run(ele) {
             ele = $(ele);
             //ele.children('.ks-slide-c').height(ele.height(true));
-            var E = {
+            const E = {
                 id : $.objectID(ele[0]),
                 width : ele.width(true),
                 height : ele.height(true),
@@ -2916,26 +3059,26 @@
                 num : 0,
                 playIndex : 0, //当前播放索引值
                 init : function () {
-                    var ths = this;
+                    const ths = this;
 
                     ths.num = this.item.length - 1;
-                    var widthC = 0;
+                    let widthC = 0;
 
                     ths.item.each(function(_, e){
                         e = $(e);
-                        var mw = e.width(true, true);
-                        var w = e.width(true);
+                        const mw = e.width(true, true);
+                        const w = e.width(true);
                         e.addClass('ks-slide-item');
                         e.data('width', w).width(w);
                         widthC += mw;
                     });
-                    var newDom = $('<div class="ks-slide-c" style="width:'+(widthC + 10)+'px; height:100%"></div>');
+                    const newDom = $('<div class="ks-slide-c" style="width:'+(widthC + 10)+'px; height:100%"></div>');
                     newDom.html(this.item);
                     ele.html(newDom);
                     ths.itemC = newDom;
 
                     //组件
-                    var h = '';
+                    let h = '';
                     //左右切换按钮 带属性：data-slide-btn
                     if (options.control) {
                         h += '<div class="ks-slide-control-prev" icon="arrow-left-s"></div><div class="ks-slide-control-next" icon="arrow-right-s"></div>';
@@ -2965,11 +3108,11 @@
                     }
                     if (options.status) {
                         ele.find('.ks-slide-status span').click(function () {
-                            var v = $(this).index();
+                            const v = $(this).index();
                             if (v == ths.playIndex) {
                                 return;
                             }
-                            var tp = 'next';
+                            let tp = 'next';
                            if (v < ths.playIndex) {
                                 tp = 'prev';
                             }
@@ -2983,7 +3126,7 @@
                     ths.play('next', 0);
 
                     //触摸事件
-                    var slideC = ths.itemC;
+                    const slideC = ths.itemC;
                     ele.touch(function () {
                         slideC.addClass('_a');
                     }, function (evn, touch) {
@@ -3010,14 +3153,14 @@
 
                 },
                 move : function (i) {
-                    var mX = 0-(this.item.eq(i).data('width') * i);
+                    const mX = 0-(this.item.eq(i).data('width') * i);
                     this.itemC.css({
                         transform : 'translateX('+mX+'px) scale(1)',
                     }).attr('index' , i);
                     this.MX = mX;
                 },
                 play : function (tp, index) {
-                    var ths = this;
+                    const ths = this;
                     if ($.isset(index)) {
                         index = parseInt(index);
                     } else {
@@ -3102,12 +3245,12 @@
         }
         $.ZINDEX++;
         $('body').append('<div class="ks-ftip" style="z-index:' + this.ZINDEX + '">' + txt + '<span class="ks-ftip-x"></span></div>');
-        var tip = $('.ks-ftip');
+        const tip = $('.ks-ftip');
         tip.show();
-        var ht = tip.height(true);
+        const ht = tip.height(true);
 
         let offset = obj.offset();
-        var left = offset.left;
+        let left = offset.left;
 
 
         let top = offset.top - ht;
@@ -3122,7 +3265,7 @@
         }
         tip.find('.ks-ftip-x').css({left: Math.max(offset.left - left, 3)});
         tip.css({left : left, top : top});
-        var s;
+        let s;
         obj.hover(function () {
             s && clearTimeout(s);
         }, function () {
@@ -3165,7 +3308,7 @@
      */
     $.createForm = function (option) {
         option = $.isArray(option) ? {action:'', field:option} : option;
-        var H = $.tag('form', {action:option.action, class:option.class}, '', true);
+        let H = $.tag('form', {action:option.action, class:option.class}, '', true);
         H += '<ks-form>';
         $.loop(option.field, function (value, key) {
             if (value && $.isObject(value)) {
@@ -3191,7 +3334,7 @@
                         //多行输入框
                     } else if ($.inArray(value.type, ['textarea'])) {
                         value.type = 'ks-'+value.type;
-                        var v = value.value;
+                        const v = value.value;
                         delete value.value;
                         H += $.tag('textarea', value, v);
                         //开关
@@ -3221,7 +3364,7 @@
                     } else if (value.type == 'checkbox') { //checkbox 字段名会自动追加[]
                         (function () {
                             function check_x(checklist) {
-                                var ch = '';
+                                let ch = '';
                                 $.loop(checklist, function (v, k) {
                                     if ($.isObject(v)) {
                                         ch += '<div class="ks-mb2"><p class="ks-fw3 ks-mb1">' + k + '</p>';
@@ -3248,7 +3391,7 @@
                         //下拉选择
                     } else if (value.type == 'select') {
 
-                        var opth = '';
+                        let opth = '';
                         $.loop(value.option, function (v, k) {
                             if($.isObject(v)){
                                 k = v.id;
@@ -3273,15 +3416,16 @@
                         }, '', 1);
                         //地区选择
                     } else if (value.type == 'area') {
+                        const areaVal = value.value || {};
                         H += $.tag('ks-area', {
-                            'province' : value.value.province,
-                            'city' : value.value.city,
-                            'area' : value.value.area,
-                            'town' : value.value.town,
-                            'maxlevel' : value.value.maxlevel ? maxlevel : 4
+                            'province' : areaVal.province,
+                            'city' : areaVal.city,
+                            'area' : areaVal.area,
+                            'town' : areaVal.town,
+                            'maxlevel' : areaVal.maxlevel || 4
                         }, '请选择');
-                        if ($.isset(value.value.address)) {
-                            H += '<input type="text" name="address"  value="' + value.value.address + '" placeholder="请输入街道地址" class="ks-input ks-mt1">';
+                        if ($.isset(areaVal.address)) {
+                            H += '<input type="text" name="address"  value="' + areaVal.address + '" placeholder="请输入街道地址" class="ks-input ks-mt1">';
                         }
                     }else if($.inArray(value.type, ['pic','file'])){
                         value.type = 'ks-'+value.type;
@@ -3307,19 +3451,19 @@
 
     $.imgZoom = function(file, maxWidth, maxHeight, callFun){
         file = file.files[0];
-        var reader = new FileReader();
+        const reader = new FileReader();
         reader.readAsDataURL(file);
-        var img = new Image();
+        const img = new Image();
         reader.onload = function(e) {
             img.src = e.target.result
         }
         img.onload = function(e){
-            var canvas = document.createElement('canvas');
-            var context = canvas.getContext('2d');
-            var originWidth = this.width,
-                originHeight = this.height,
-                width = originWidth,
-                height = originHeight;
+            const canvas = document.createElement('canvas');
+            const context = canvas.getContext('2d');
+            const originWidth = this.width;
+            const originHeight = this.height;
+            let width = originWidth;
+            let height = originHeight;
             if (originWidth > maxWidth || originHeight > maxHeight) {
                 if (originWidth / originHeight > 1) {
                     // 宽图片
@@ -3358,7 +3502,7 @@
     $.Drop = function(dom){
         dom = $(dom);
         let debug = dom.data('debug') ? true : false;
-        var events = {
+        const events = {
             Ele_start : null, //触发拖拽元素
             Ele_In : null, //目标元素
             Ele_Parent : null, //拖拽的父级
@@ -3460,7 +3604,7 @@
                     return;
                 }
             }
-        }
+        };
         let eventName = 'dragstart drag dragend drop dragenter dragover dragleave';
         dom.find('> *').attr('draggable', 'true').on(eventName, function(e){
             events[e.type] && events[e.type](e, this, dom[0]);
@@ -3554,7 +3698,7 @@
             if(!this.input){
                 this.input = 'rgba(0, 0, 0, 1)';
             }
-            var _this = this;
+            const _this = this;
             let rgba = {r: 0, g: 0, b: 0, a: 1};
             if(this.input.indexOf('#') != -1 || (this.input.length >= 3 && this.input.length <=8)){
                 rgba = $.hex2rgba(this.input);
@@ -3614,7 +3758,7 @@
                     return;
                 }
                 _this.loadInputColor();
-                var div = document.createElement("div");
+                const div = document.createElement("div");
                 div.innerHTML = _this.render();
 
                 _this.layer = $.layer({
@@ -3665,14 +3809,14 @@
 
 /*
             $(this.elem_wrap).input(function (e) {
-                var target = e.target, value = target.value;
+                const target = e.target, value = target.value;
                 _this.setColorByInput(value);
             });
             */
             (this.input != '' && this.setColorByInput(this.input));
         },
         render: function () {
-            var tpl =
+            const tpl =
                 `
             <div class="ks-layer-color-content">
                 <div class="ks-layer-color-pancel">
@@ -3724,8 +3868,8 @@
             return tpl;
         },
         getInputTpl: function () {
-            var hex = "#" + $.rgba2hex($.hsb2rgba(this.hsb));
-            var current_mode_html = `
+            const hex = "#" + $.rgba2hex($.hsb2rgba(this.hsb));
+            let current_mode_html = `
                         <div>
                             <div style="" class="_color-input">
                                 <input value="${hex}" spellcheck="false" style="">
@@ -3733,7 +3877,7 @@
                             </div>
                         </div>`;
 
-                    for (var i = 0; i <= 3; i++) {
+                    for (let i = 0; i <= 3; i++) {
                         current_mode_html +=
                             `<div>
                             <div style="" class="_color-input">
@@ -3745,8 +3889,7 @@
             return current_mode_html;
         },
         setPosition(x, y) {
-            var LEFT = parseInt(x - this.pancelLeft),
-                TOP = parseInt(y - this.pancelTop);
+            const LEFT = parseInt(x - this.pancelLeft), TOP = parseInt(y - this.pancelTop);
 
             this.pointLeft = Math.max(0, Math.min(LEFT, this.pancel_width));
             this.pointTop = Math.max(0, Math.min(TOP, this.pancel_height));
@@ -3763,10 +3906,7 @@
 
         },
         setBar: function (elem, x) {
-            var elem_bar = elem.getElementsByTagName("div")[0],
-                rect = elem.getBoundingClientRect(),
-                elem_width = elem.offsetWidth,
-                X = Math.max(0, Math.min(x - rect.x, elem_width));
+            const elem_bar = elem.getElementsByTagName("div")[0], rect = elem.getBoundingClientRect(), elem_width = elem.offsetWidth, X = Math.max(0, Math.min(x - rect.x, elem_width));
 
             if (elem_bar === this.elem_barPicker1) {
                 $(elem_bar).css({
@@ -3792,7 +3932,7 @@
             });
         },
         setShowColor: function () {
-            var rgba = $.hsb2rgba(this.hsb);
+            const rgba = $.hsb2rgba(this.hsb);
             rgba.a = this.rgba.a;
             this.rgba.r = rgba.r;
             this.rgba.g = rgba.g;
@@ -3813,7 +3953,7 @@
             this.changeFunc(value);
         },
         setColorByInput: function (value) {
-            var _this = this;
+            const _this = this;
             switch (this.current_mode) {
                 case "hex":
                     value = value.slice(1);
@@ -3969,19 +4109,17 @@
      * @param isCN
      * @returns {boolean}
      */
-    $.checkMobile = function (val, isCN=true) {
-        if(isCN){
-            if(val && val.length == 11 || /1[1-9]{10}/.test(val)){
-                return true;
-            }
+    $.checkMobile = function (val, isCN = true) {
+        if (!val) {
+            return false;
         }
-        return false;
+        return isCN ? /^1[3-9]\d{9}$/.test(val) : /^\d{6,15}$/.test(val);
     }
 
     function ks_input_group(ele){
         ele = $(ele);
-        var attr = ele.attr();
-        var dom = $(ele).wrap($.tag('ks-input-group',{class:attr.class, id:attr.id}));
+        const attr = ele.attr();
+        const dom = $(ele).wrap($.tag('ks-input-group',{class:attr.class, id:attr.id}));
         if(attr.icon){
             ele.before('<i>'+attr.icon+'</i>');
         }
@@ -3999,10 +4137,10 @@
         //自定义组件 表单结构
         $.render('ks-form', function (dom) {
             dom = $(dom);
-            var labelWidth = dom.attr('label-width');
+            let labelWidth = dom.attr('label-width');
             dom.find('ks-form-item').map(function (ele) {
                 ele = $(ele);
-                var attrs = ele.attr();
+                const attrs = ele.attr();
                 ele.wrapInner('<ks-form-content></ks-form-content>');
                 attrs.label && ele.prepend('<ks-form-label ' + ($.isset(attrs.required) ? 'required' : '') + '>' + attrs.label + '</ks-form-label>');
                 attrs.extra && ele.find('ks-form-content').append('<ks-form-extra>' + attrs.extra + '</ks-form-extra>');
@@ -4036,7 +4174,7 @@
                 if(isAttrUp) {
                     t.next().disabled(t.disabled());
                 }else{
-                    var json = select_html_json(t[0]);
+                    const json = select_html_json(t[0]);
                     let selectList = $('<div class="ks-select-list">' + select_json_html(json, json.value, json.multiple) + '</div>');
                     selectList.children().listSelect(function (value) {
                         $(t).val(Object.keys(arguments[2])).trigger('change');
@@ -4047,7 +4185,7 @@
                     //绑定一个内部事件 让select表单值改变后通知父级
                     t.change('val', function () {
 
-                        var val = $(this).val();
+                        let val = $(this).val();
                         selectList.find('ks-list-item').selected(false);
                         val = !$.isArray(val) ? [val] : val;
                         $.loop(val, function (v) {
@@ -4059,7 +4197,7 @@
             } else {
                 //获取select已选中文本
                 function _selectText() {
-                    var text = '';
+                    let text = '';
                     t.find('option:selected').each(function (_, e) {
                         text += e.text ? '<span>' + e.text + '</span>' : '';
                     });
@@ -4080,7 +4218,7 @@
                         if (t.disabled()) {
                             return;
                         }
-                        var optionJson = select_html_json(t[0]);
+                        const optionJson = select_html_json(t[0]);
                         $(this).showSelect(optionJson, function (val, txt, valdt) {
                             t.val(Object.keys(valdt)).attr('value', val);
                             //t.next('.ks-select-title').html(_selectText());
@@ -4102,8 +4240,8 @@
         },'attr.value attr.data-value attr.disabled, html');
 
         $.render('input[type="ks-radio"], input[ks-type="radio"]', function (ele) {
-            var t = $(ele), at = t.attr();
-            var txt = at.text ? '<em>' + at.text + '</em>' : '';
+            const t = $(ele), at = t.attr();
+            const txt = at.text ? '<em>' + at.text + '</em>' : '';
             t.attr({'type': 'radio'});
             t.wrap($.tag('label',{type : 'radio', class : 'ks-radio', 'icon': at.icon, 'style':at.style, color:at.color}));
             t.after('<i>' + txt + '</i>');
@@ -4113,26 +4251,26 @@
         });
 
         $.render('input[type="ks-range"], input[ks-type="range"]', function (ele) {
-            var t = $(ele), at = t.attr();
+            const t = $(ele), at = t.attr();
             t.attr({'type': 'range'});
             t.wrap($.tag('label',{class : 'ks-range', 'icon': at.icon, 'style':at.style, color:at.color}));
         });
 
         $.render('input[type="ks-checkbox"], input[ks-type="checkbox"]', function (ele) {
-            var t = $(ele), at = t.attr();
-            var txt = at.text ? '<em>' + at.text + '</em>' : '';
+            const t = $(ele), at = t.attr();
+            const txt = at.text ? '<em>' + at.text + '</em>' : '';
             t.attr({'type': 'checkbox'});
             t.wrap($.tag('label',{type : 'checkbox', class : 'ks-checkbox', 'icon': at.icon, 'style':at.style, color:at.color}));
             t.after('<i>' + txt + '</i>');
             //最大选择数量支持
-            var area = t.parent().parent();
+            const area = t.parent().parent();
             if (area.length && area.attr('max')) {
-                var max = parseInt(area.attr('max')) || 0;
+                const max = parseInt(area.attr('max')) || 0;
                 //最大选择数量限制
                 if (max > 0) {
                     t.change(function () {
                         //域下相同类型的元素
-                        var uN = 'input[type="checkbox"][name="' + t.attr('name') + '"]';
+                        const uN = 'input[type="checkbox"][name="' + t.attr('name') + '"]';
                         if (area.find(uN + ':checked').length == max && t.checked()) {
                             area.find(uN + ':not(:checked)').disabled(true);
                         } else {
@@ -4148,21 +4286,21 @@
         });
 
         $.render('input[type="ks-checkbox-all"], input[ks-type="checkbox-all"]', function (ele) {
-            var t = $(ele), at = t.attr();
-            var txt = at.text ? '<em>' + at.text + '</em>' : '';
+            const t = $(ele), at = t.attr();
+            const txt = at.text ? '<em>' + at.text + '</em>' : '';
             t.attr({'type': 'checkbox', 'ischeckall': 1});
             t.wrap($.tag('label',{type : 'checkbox', class : 'ks-checkbox', 'icon': at.icon, 'style':at.style, color:at.color}));
             t.after('<i>' + txt + '</i>');
 
 
-            var name = t.attr('name');
-            var selector = $(t.attr('selector') || t.parents('form')[0] || t.parent().parent());
-            var tParent = t.parent();
+            const name = t.attr('name');
+            const selector = $(t.attr('selector') || t.parents('form')[0] || t.parent().parent());
+            const tParent = t.parent();
             let inputs = 'input[type="checkbox"]:not([ischeckall]):not([disabled])';
             if(name){
                 inputs = 'input[type="checkbox"][name="' + name + '"]:not([ischeckall]):not([disabled])';
             }
-            var indeterName = 'indeter';
+            const indeterName = 'indeter';
             //全选事件绑定
             t.change(function () {
                 //域下相同类型的元素
@@ -4171,8 +4309,8 @@
                 selector.find(inputs).checked(this.checked);
             });
             t.on('changeALL', function(){
-                var st = false;
-                var selectedNum = selector.find(inputs + ':checked').length;
+                let st = false;
+                const selectedNum = selector.find(inputs + ':checked').length;
                 if (selectedNum >= selector.find(inputs).length) {
                     st = true;
                     tParent.removeAttr(indeterName);
@@ -4194,10 +4332,10 @@
         });
 
         $.render('input[type="ks-switch"], input[ks-type="switch"]', function (ele) {
-            var t = $(ele), at = t.attr();
-            var val = t.checked() ? 1 : 0,
-                txt = at.text || '',
-                name = at.name ? ' name="' + at.name + '"' : '';
+            const t = $(ele), at = t.attr();
+            const val = t.checked() ? 1 : 0;
+            let txt = at.text || '';
+            const name = at.name ? ' name="' + at.name + '"' : '';
 
             if (txt) {
                 txt = txt.split('|');
@@ -4211,31 +4349,34 @@
 
             //事件绑定
             t.change(function () {
-                var cked = this.checked;
+                const cked = this.checked;
                 $(this).trigger('KSADOMchange', ['attr.checked', cked]).nextAll('input[type=hidden]').val(cked ? 1 : 0)
             });
         });
 
         $.render('input[type="ks-number"], input[ks-type="number"]', function (ele) {
             ele = $(ele);
-            var at = ele.attr();
+            const at = ele.attr();
             ele.attr('type', 'number').addClass('ks-input');
             ele.wrap($.tag('span',{type : 'number', class : 'ks-input ks-input-arrow', 'icon': at.icon, 'style':at.style}));
 
             ele.after('<span data-digit="down" icon="subtract"></span><span data-digit="up" icon="add"></span>');
 
-            var attrs = ele.attr();
+            const attrs = ele.attr();
             ele.val() == '' && !attrs.placeholder && ele.val(attrs.min || 0);
-            var ef = ele.parent();
+            const ef = ele.parent();
             !ef.hasClass('ks-input-arrow') && ef.addClass('ks-input-arrow');
-            var min = $.floatval(attrs.min) || 0, //input最小值
-                max = $.floatval(attrs.max) || 0, //input最大值
-                step = $.floatval(attrs.step) || 0, //input步进值
-                n = step && step.toString().indexOf('.') != -1 ? step.toString().split('.')[1].length : 0; //step有多少小数位 踏马的js精度
+            const //input最小值
+                  min = $.floatval(attrs.min) || 0,
+                  //input最大值
+                  max = $.floatval(attrs.max) || 0,
+                  //input步进值
+                  step = $.floatval(attrs.step) || 0,
+                  n = step && step.toString().indexOf('.') != -1 ? step.toString().split('.')[1].length : 0; //step有多少小数位 踏马的js精度
             //计算 并写input  x[0=+ 1=-]
             function r(x) {
-                var v =  ele.val();
-                var isZ = v.length >1 && v.substr(0,1) === '0';
+                let v =  ele.val();
+                const isZ = v.length >1 && v.substr(0,1) === '0';
                 v = $.floatval(v) || 0;
                 if (x == 'up') {
                     if (step) {
@@ -4257,12 +4398,12 @@
                 ele.val(v).trigger('input').trigger('change');
             }
 
-            var S, S1;
+            let S, S1;
             //鼠标按下处理
-            var evn = $.isMobile ? 'touchstart touchend' : 'mousedown mouseup';
+            const evn = $.isMobile ? 'touchstart touchend' : 'mousedown mouseup';
             ef.find('*[data-digit]').on(evn, function (e) {
 
-                var i = $(this).data('digit'); //取i标签当前索引
+                const i = $(this).data('digit'); //取i标签当前索引
                 if ($.inArray(e.type, ['mousedown', 'touchstart'])) {
                     r(i); //按下 计算一次
                     //x时间内未松开鼠标 则一直计算
@@ -4282,7 +4423,7 @@
         });
 
         $.render('input[type="ks-date"], input[ks-type="date"]' , function (ele) {
-            var t = $(ele), at = t.attr();
+            const t = $(ele), at = t.attr();
             t.attr('type', 'text');
             t.wrap($.tag('span',{type : 'date', class : 'ks-input', 'icon': at.icon, 'style':at.style}));
             if (!at.icon && !at.iconleft && !at.iconright) {
@@ -4298,7 +4439,7 @@
         });
 
         $.render('input[type="ks-color"], input[ks-type="color"]', function (ele) {
-            var t = $(ele), at = t.attr();
+            const t = $(ele), at = t.attr();
             t.attr('type', at.type.substr(3));
             if(at.label){
                 ks_input_group(t);
@@ -4308,7 +4449,7 @@
         });
 
         $.render('input[type="ks-text"], input[type="ks-tel"], input[ks-type="tel"], input[ks-type="tel"]', function (ele) {
-            var t = $(ele), at = t.attr();
+            const t = $(ele), at = t.attr();
             t.attr('type', at.type.replace('ks-', ''));
             if(at.label || at.unit){
                 ks_input_group(t);
@@ -4317,7 +4458,7 @@
             (at.icon || at.iconleft) && t.before('<left icon="' + (at.icon || at.iconleft) + '"></left>');
             at.iconright && t.before('<right icon="' + at.iconright + '"></right>');
             if($.isset(at.clear)) {
-                var clearbtn = $('<right class="ks-input-clear" icon="close-circle-fill" style="z-index:99"></right>');
+                const clearbtn = $('<right class="ks-input-clear" icon="close-circle-fill" style="z-index:99"></right>');
                 t.before(clearbtn);
                 clearbtn.click(function () {
                     t.val('').focus();
@@ -4341,13 +4482,13 @@
             }
             //下拉联想输入框
             if(at.api){
-                var intxtS;
-                var intxtLayerID;
+                let intxtS;
+                let intxtLayerID;
                 t.blur(function(){
                     intxtLayerID && $.layerHide(intxtLayerID);
                     intxtS && window.clearTimeout(intxtS);
                 }).on('input focus', function () {
-                    var inputVal = $(this).val();
+                    const inputVal = $(this).val();
                     intxtLayerID && $.layerHide(intxtLayerID);
                     intxtS && window.clearTimeout(intxtS);
                     if(inputVal.length >0){
@@ -4361,7 +4502,7 @@
                                 init : function (layer) {
                                     intxtLayerID = layer.layerID;
                                     $.API(at.api, {keyword:inputVal}, function(res){
-                                        var h = '<div class="ks-input-smart">';
+                                        let h = '<div class="ks-input-smart">';
                                         $.loop(res.list, function(val){
                                             h += '<p value="'+val.value+'">'+val.title+'</p>';
                                         });
@@ -4382,14 +4523,14 @@
         });
 
         $.render('input[type="ks-password"], input[ks-type="password"]', function (ele) {
-            var t = $(ele), at = t.attr();
+            const t = $(ele), at = t.attr();
             t.attr('type', 'password');
             t.wrap($.tag('span',{type : 'password', class : 'ks-input ks-password', 'style':at.style})).removeAttr('icon');
 
             t.before('<right icon="eye-off" active></right>');
             t.prevAll('right[active]').click(function () {
-                var ths = $(this);
-                var input = ths.nextAll('input');
+                const ths = $(this);
+                const input = ths.nextAll('input');
                 if (input.attr('type') == 'text') {
                     input.attr('type', 'password');
                     ths.addClass('ri-eye-off').removeClass('ri-eye-fill');
@@ -4401,7 +4542,7 @@
         });
 
         $.render('input[type="ks-color"], input[ks-type="color"]', function (ele, isMonitor, monitorType) {
-            var t = $(ele), at = t.attr();
+            const t = $(ele), at = t.attr();
             if(!isMonitor){
                 t.attr('type', 'text');
                 t.wrap($.tag('span',{type : 'password', class : 'ks-input ks-input-color', 'style':at.style, value:''}));
@@ -4429,16 +4570,16 @@
         });
 
         $.render('textarea[type="ks-textarea"], textarea[ks-type="textarea"]', function (ele) {
-            var t = $(ele), at = t.attr();
+            const t = $(ele), at = t.attr();
             t.removeAttr('type');
             t.wrap('<span class="ks-input"></span>');
             t.wrap('<label class="ks-pos"></label>');
 
-            var maxlength = parseInt(t.attr('maxlength'));
+            const maxlength = parseInt(t.attr('maxlength'));
             if (maxlength) {
                 t.after('<span class="ks-pos-4"> <i>' + t.val().length + '</i>/' + maxlength + '</span>');
                 t.keyup(function () {
-                    var n = t.val().length;
+                    const n = t.val().length;
                     if (n > maxlength) {
                         t.val(t.val().substr(0, maxlength));
                     }
@@ -4457,21 +4598,21 @@
 
         $.render('input[type="ks-area"], input[ks-type="area"]' , function (t) {
 
-            var Fd = ['province', 'city', 'area', 'town'];
+            const Fd = ['province', 'city', 'area', 'town'];
             t = $(t);
             t.attr({
                 'type' : 'hidden',
                 'name' : ''
             }).wrap('<ks-area ' + (t.disabled() ? 'disabled' : '') + '></ks-area>');
 
-            var attrs = t.attr();
-            var maxlevel = 0;
-            var h = '';
-            var name = attrs.name;
+            const attrs = t.attr();
+            let maxlevel = 0;
+            let h = '';
+            const name = attrs.name;
 
             $.loop(Fd, function (val, k) {
-                var v = attrs[val];
-                var tname = name ? name + '[' + val + ']' : val;
+                let v = attrs[val];
+                const tname = name ? name + '[' + val + ']' : val;
                 if (v) {
                     v = v.split(':');
                     h += '<span level="' + k + '">' +
@@ -4486,17 +4627,17 @@
             });
             t.after(h);
             t.parent().click(function () {
-                var obj = $(this);
-                var input = obj.children('input[type="hidden"]');
-                var attrs = input.attr();
+                const obj = $(this);
+                const input = obj.children('input[type="hidden"]');
+                const attrs = input.attr();
                 //禁用后不做任何操作
                 if (attrs.disabled || obj.disabled()) {
                     return;
                 }
-                var defDt = {};
+                const defDt = {};
 
                 $.loop(Fd, function (val, k) {
-                    var v = attrs[val];
+                    let v = attrs[val];
                     if (v) {
                         v = v.split(':');
                         defDt[k] = {id : v[0], name : v[1], level : k, field : val};
@@ -4508,9 +4649,9 @@
                     }
                     obj.removeAttr('province city area town');
 
-                    var valueAttr = {};
+                    const valueAttr = {};
                     $.loop(dt.data, function (val) {
-                        var tname = name ? name + '[' + val.field + ']' : val.field;
+                        const tname = name ? name + '[' + val.field + ']' : val.field;
                         valueAttr[val.field] = val.id + ':' + val.name;
                         obj.children('span[level="' + val.level + '"]').html(val.name + '<input type="hidden" name="' + tname + '[id]" value="' + val.id + '"><input type="hidden" name="' + tname + '[name]" value="' + val.name + '">');
                     });
@@ -4526,23 +4667,24 @@
         });
 
         $.render('input[type="ks-pic"], input[ks-type="pic"]', function(t){
-            var t = $(t), attrs = t.attr();
+            t = $(t);
+            const attrs = t.attr();
             t.attr({type:'file', 'name':'',  accept:'image/*', value:''});
             //多图片上传模式 name最后存在[]
-            var isMultiple = /^.+\[\]$/g.test(attrs.name);
-            var multipleMax = isMultiple ? parseInt(attrs.maxlength || 0) : 0;
+            const isMultiple = /^.+\[\]$/g.test(attrs.name);
+            const multipleMax = isMultiple ? parseInt(attrs.maxlength || 0) : 0;
             t.wrap('<ks-pic style="--progress:0%;"></ks-pic>').wrap('<label icon="image-add"></label>');
             let parentTag = t.parents('ks-pic');
 
 
-            var picObj = t.parent().parent();
+            const picObj = t.parent().parent();
             if(attrs.value){
                 try {
                     //多图模式
                     if(isMultiple){
                         //解析value值 必须传入(必须单引号) {'id'123, src:'图片地址'}
                         attrs.value = JSON.parse(attrs.value.replace(/'/g,'"'));
-                        var addI = 0;
+                        let addI = 0;
                         $.loop(attrs.value, function(val){
                             if(val.id){
                                 t.parent().parent().before('<ks-pic><ks-pic-thumb>'+
@@ -4566,7 +4708,7 @@
             }
 
             function _inset(picList){
-                var h = '';
+                let h = '';
                 if(isMultiple){
 
                     $.loop(picList,function(value){
@@ -4587,7 +4729,7 @@
                              '<input type="hidden" name="'+attrs.name+'" value="'+value.aid+'">'+
                              '</ks-pic-thumb>';
                     });
-                    var label = t.parent();
+                    const label = t.parent();
                     label.prev().remove();
                     label.before(h);
                 }
@@ -4611,9 +4753,9 @@
                 if(attrs.api) {
 
                     //如果存在缩放属性时 则缩放后再上传
-                    if (attrs.zoomhidth || attrs.zoomheight || attrs.zoom) {
+                    if (attrs.zoom || attrs.zoomwidth || attrs.zoomheight) {
                         parentTag.attr('uploading', true);
-                        $.imgZoom(this, (attrs.zoomwidth || 1920), (attrs.zoomweight || 1080), function (blob) {
+                        $.imgZoom(this, (attrs.zoomwidth || 1920), (attrs.zoomheight || 1080), function (blob) {
                             $.upload('upload', blob, attrs.api, function (dt) {
                                 parentTag.removeAttr('uploading');
                                 dt && $.isObject(dt) && dt.List && _inset(dt.List);
@@ -4638,13 +4780,12 @@
             t.DOMchange('val', function(val){
                 !val && parentTag.find('span._preview').remove();
             });
-
         });
 
-        $.render('input[type="ks-file"], input[ks-type="file"]', function(t, isMonitor){
+        $.render('input[type="ks-file"], input[type="ks-files"], input[ks-type="file"], input[ks-type="files"]', function(t, isMonitor){
             t = $(t);
             let attrs = t.attr();
-            let isFiles = attrs.type.substring(3) == 'files';
+            let isFiles = /files$/.test(attrs.type || attrs['ks-type'] || '');
             t.attr('type', 'file').css('display','none');
             isFiles && t.attr('multiple', true);
             let exts = '';
@@ -4667,8 +4808,8 @@
             }
             function _inset(picList){
 
-                var h = '';
-                var label = t.parent();
+                let h = '';
+                const label = t.parent();
                 $.loop(picList,function(value){
                     h += '<input type="hidden" name="'+attrs.name+'" value="'+value.aid+'">';
                 });
@@ -4714,7 +4855,7 @@
 
         //上传文件删除按钮绑定事件
         $(document).on('click', 'ks-pic-thumb > span[delapi]', function(){
-            var ths = $(this), delApi = ths.attr('delapi');
+            const ths = $(this), delApi = ths.attr('delapi');
             $.Dialog('confirm','操作提示','确认要删除该文件吗？',function(){
                 if(delApi){
                     $.API(delApi, '', function(res){
@@ -4732,7 +4873,7 @@
         $.render('ks-star', function(ele){
             ele = $(ele);
             let attr = ele.attr(), value = parseInt(attr.value || 0);
-            var h = '';
+            let h = '';
             $.loop(parseInt(attr.max || 5), function(i){
                 h += '<i icon="star-fill" '+(value == i ? 'active' : '')+'></i>';
             });
@@ -4749,15 +4890,15 @@
         //表格固定头部
         $.render('table.ks-table[fixed-height]', function (ele) {
             ele = $(ele);
-            var fixedHeight = parseInt(ele.attr('fixed-height')) || 0;
-            var thead = ele.children('thead');
-            var allWidth = ele.width(true); //总宽度值
-            var dom = $('<div class="ks-table-fixed-header ks-flex" vertical style="height: 100%;"><div class="ks-table-header"></div><div class="ks-table-body" style="overflow-y: scroll; flex: 1; height: 100%;"></div></div>');
+            const fixedHeight = parseInt(ele.attr('fixed-height')) || 0;
+            const thead = ele.children('thead');
+            let allWidth = ele.width(true); //总宽度值
+            const dom = $('<div class="ks-table-fixed-header ks-flex" vertical style="height: 100%;"><div class="ks-table-header"></div><div class="ks-table-body" style="overflow-y: scroll; flex: 1; height: 100%;"></div></div>');
 
-            var rowCols = ele.find('tr').eq(0).children();
-            var rowColsNum = rowCols.length - 1;
+            const rowCols = ele.find('tr').eq(0).children();
+            const rowColsNum = rowCols.length - 1;
 
-            var colgroup = '<colgroup>';
+            let colgroup = '<colgroup>';
             rowCols.each(function (index, el) {
                 if (index === rowColsNum) {
                     return;
@@ -4769,8 +4910,8 @@
             dom.find('.ks-table-header').html('<table class="'+ele.attr('class')+'">' + colgroup + '</table>').find('table').append(thead);
             dom.find('.ks-table-body').append(ele[0]).find('table').prepend(colgroup);
 
-            var scrollWidth = dom.find('.ks-table-body').width(true) - dom.find('.ks-table-body > table').width(true); //滚动条宽度
-            var scrollTd = document.createElement('td');
+            const scrollWidth = dom.find('.ks-table-body').width(true) - dom.find('.ks-table-body > table').width(true); //滚动条宽度
+            const scrollTd = document.createElement('td');
             scrollTd.style.width = scrollWidth + 'px';
             scrollTd.className = 'ks-td-scroll';
             dom.find('.ks-table-header > table > thead > tr').append(scrollTd);
@@ -4785,11 +4926,11 @@
                             return;
                         }
                         let tdW = $(el).width(true);
-                        var w = tdW / allWidth * 100;
+                        const w = tdW / allWidth * 100;
                         colObj.eq(index).css('width', `${w}%`)
                     });
                 }
-                $.timer(_runFunc, 200, 10, true);
+                _runFunc();
                 $(window).resize(_runFunc);
             }
         });
@@ -4799,8 +4940,8 @@
         //自定义组件 提交按钮
         $.render('ks-btn[submit]', function (dom) {
             dom = $(dom);
-            var submits = dom.attr('submit');
-            var form = submits ? $(submits) : dom.parents('form');
+            const submits = dom.attr('submit');
+            const form = submits ? $(submits) : dom.parents('form');
             if (form.length) {
                 dom.click(function () {
                     !dom.disabled() && form.submit();
@@ -4817,9 +4958,9 @@
         //自定义组件 重置按钮
         $.render('ks-btn[reset]', function (dom) {
             dom = $(dom);
-            var resets = dom.attr('reset');
+            const resets = dom.attr('reset');
             dom.attr('reset', '');
-            var form = resets ? $(resets) : dom.parents('form');
+            let form = resets ? $(resets) : dom.parents('form');
             if (!form.length) {
                 form = dom.parents('ks-form');
             }
@@ -4840,7 +4981,7 @@
         $.render('ks-collapse', function (ele) {
             $(ele).children().map(function (el) {
                 el = $(el);
-                var attr = el.attr();
+                const attr = el.attr();
                 let title = el.children('ks-collapse-title');
                 el.wrapInner('<ks-collapse-block></ks-collapse-block>').wrapInner('<ks-collapse-content></ks-collapse-content>');
                 if(!title.length){
@@ -4850,8 +4991,8 @@
                 el.children('ks-collapse-content').before(title);
 
 
-                var Pt = el.parent(), isAccordion = $.isset(Pt.attr('accordion'));
-                var content = el.children('ks-collapse-content');
+                const Pt = el.parent(), isAccordion = $.isset(Pt.attr('accordion'));
+                const content = el.children('ks-collapse-content');
                 let block = content.children('ks-collapse-block');
                 //如果默认打开，必须赋予实际高度值以完成css3动画
                 if (el.active()) {
@@ -4861,14 +5002,14 @@
                     title.addClass('ri-'+attr['icon-right']).attr('icon-right', true);
                 }
                 title.click(function () {
-                    var maxH = block.height(true, true);
+                    const maxH = block.height(true, true);
                     if (el.active()) {
                         content.height(0);
                         el.active(false);
                     } else {
                         content.height(maxH);
                         el.active(true);
-                        var acList = isAccordion ? el.siblings() : !!0;//手风琴面板同辈
+                        const acList = isAccordion ? el.siblings() : !!0;//手风琴面板同辈
                         if (acList) {
                             acList.active(false);
                             acList.children('ks-collapse-content').height(0);
@@ -4883,8 +5024,8 @@
             ele = $(ele);
             function _inup(v){
 
-                var txtele = ele.contents();
-                var txt = v ? v : txtele.eq(0).text().trim();
+                const txtele = ele.contents();
+                let txt = v ? v : txtele.eq(0).text().trim();
                 txt = txt.toString();
                 txtele.map(function(){
                     this.textContent = '';
@@ -4900,8 +5041,8 @@
                 }
                 ele.append(txt);
             }
-            var val = ele.attr('value');
-            var unit = ele.attr('unit');
+            let val = ele.attr('value');
+            const unit = ele.attr('unit');
             if(unit){
                 val = unit+val;
             }
@@ -4911,9 +5052,9 @@
         //自定义组件 卡片盒子
         $.render('ks-card', function (ele, isMonitor, monitorType) {
             ele = $(ele);
-            var attrs = ele.attr();
-            var title = ele.children('ks-card-title');
-            var content = ele.children('ks-card-content');
+            const attrs = ele.attr();
+            let title = ele.children('ks-card-title');
+            let content = ele.children('ks-card-content');
             //如果没有定义content则包裹
             if (!content.length) {
                 ele.wrapInner('<ks-card-content></ks-card-content>');
@@ -4957,7 +5098,7 @@
         $.render('ks-alert', function (ele) {
             ele = $(ele);
             let attrs = ele.attr(), isClose = $.isset(attrs.close);
-            var prehtml = '';
+            let prehtml = '';
             if (attrs.title) {
                 prehtml += '<ks-alert-title>' + attrs.title + '</ks-alert-title>';
             }
@@ -4979,8 +5120,9 @@
         //自定义组件 头像组件
         $.render('ks-avatar', function (ele) {
             ele = $(ele);
-            var attr = ele.attr();
-            var code = '', label = attr.label && !attr.src ? attr.label : null;
+            const attr = ele.attr();
+            let code = '';
+            const label = attr.label && !attr.src ? attr.label : null;
             if (label) {
                 code = label;
             } else if (attr.src) {
@@ -4992,7 +5134,8 @@
         }, 'attr.label attr.src');
 
         //自定义组件 分页器渲染
-        $.render('ks-page', function (ele) {
+        $.render('ks-page', function (ele, isMonitor, monitorType) {
+            let total, pageNum;
             function _pgTo(val, isInit) {
                 if (ele.disabled() || val == ele[0].value) {
                     return;
@@ -5014,8 +5157,8 @@
 
                 ele.attr('current', val);
                 ele[0].value = val;
-                var startPg = val - ((pageNum - 1) / 2);
-                var endPg = total - pageNum + 1;
+                let startPg = val - ((pageNum - 1) / 2);
+                const endPg = total - pageNum + 1;
                 startPg = startPg > endPg ? endPg : startPg;
                 startPg = startPg < 1 ? 1 : startPg;
                 ele.children('a').map(function (a) {
@@ -5028,36 +5171,45 @@
             }
 
             ele = $(ele);
-            var total = parseInt(ele.attr('total') || 0);
+            //current 由内部写入 只同步状态 不重建
+            if (isMonitor && monitorType === 'attr.current') {
+                const now = parseInt(ele.attr('current') || 1);
+                ele.children('a').active(false);
+                ele.children('a[value="' + now + '"]').active(true);
+                ele.find('.ks-input-group > input').val(now);
+                ele[0].value = now;
+                return;
+            }
+            total = parseInt(ele.attr('total') || 0);
             if (!total) {
                 return;
             }
-            var current = parseInt(ele.attr('current') || 1);
-            var pageNum = parseInt(ele.attr('numbers') || 5); //最多显示多少个页码
+            const current = parseInt(ele.attr('current') || 1);
+            pageNum = parseInt(ele.attr('numbers') || 5); //最多显示多少个页码
 
-            var href = ele.attr('href');
-            var pgcode = '';
+            const href = ele.attr('href');
+            let pgcode = '';
             (function () {
-                var start = Math.ceil(current - ((pageNum - 1) / 2));
+                let start = Math.ceil(current - ((pageNum - 1) / 2));
                 start = start < 1 ? 1 : start;
 
-                var mx = Math.min(total + 1, start + pageNum);
+                const mx = Math.min(total + 1, start + pageNum);
                 if (mx <= 2) {
                     return;
                 }
 
-                for (var i = start; i < mx; i++) {
+                for (let i = start; i < mx; i++) {
                     pgcode += $.tag('a', {
                         active : current === i ? true : null,
                         value : i,
-                        href : href ? href.replace('{{page}}', val) : null
+                        href : href ? href.replace(/\{\{page\}\}/g, i) : null
                     }, i);
                 }
             })();
             if (!pgcode) {
                 return;
             }
-            var H = '<ks-page-first icon="arrow-left" value="1"></ks-page-first><ks-page-prev icon="arrow-left-s" value="prev"></ks-page-prev>';
+            let H = '<ks-page-first icon="arrow-left" value="1"></ks-page-first><ks-page-prev icon="arrow-left-s" value="prev"></ks-page-prev>';
             H += pgcode;
             H += '<ks-page-next icon="arrow-right-s" value="next"></ks-page-next><ks-page-last icon="arrow-right" value="' + total + '"></ks-page-last>';
             if ($.isset(ele.attr('quick'))) {
@@ -5067,7 +5219,7 @@
             ele.html(H);
             _pgTo(current, true);
             ele.children('*:not(ks-input-group)').click(function () {
-                var el = $(this);
+                const el = $(this);
                 if (el.disabled()) {
                     return;
                 }
@@ -5094,11 +5246,11 @@
 
         $.render('ks-navbar', function (ele) {
             ele = $(ele);
-            var ks = ele.parent('ks');
+            const ks = ele.parent('ks');
             ks.attr('navbar', true);
 
-                var navbarItem = ele.children('ks-navbar-item');
-                var contents = ks.children('ks-content').children('ks-navbar-content');
+                const navbarItem = ele.children('ks-navbar-item');
+                const contents = ks.children('ks-content').children('ks-navbar-content');
 
                 //显示底部导航对应的内容区
                 function _navbarContentShow(el, key) {
@@ -5107,21 +5259,21 @@
 
                 navbarItem.each(function (i, el) {
                     el = $(el);
-                    var href = el.attr('href');
+                    const href = el.attr('href');
 
                     if(href){
                         el.click(function(){
                             window.location.href = href;
                         });
                     }
-                    var skey = el.attr('key');
+                    const skey = el.attr('key');
                     if (el.active()) {
                         _navbarContentShow(el, skey);
                     }
                     el.click(function () {
                         $(this).active(true);
                     }).DOMchange('attr.active', function () {
-                        var el = $(this);
+                        const el = $(this);
                         if (el.active()) {
                             //去掉同辈活动状态
                             el.siblings().active(false);
@@ -5149,12 +5301,12 @@
                 title_item.eq(N).active(true).siblings().active(false);
             }
 
-            var isTouch = $.isset(ele.attr('touch'));
-            var title = ele.children('ks-tab-title');
-            var title_item = title.children('ks-tab-title-item'); //子级标题
-            var contentBox = ele.children('ks-tab-content'); //主内容框
-            var content_item = ele.find('ks-tab-item');
-            var itemLength = content_item.length;
+            const isTouch = $.isset(ele.attr('touch'));
+            let title = ele.children('ks-tab-title');
+            let title_item = title.children('ks-tab-title-item'); //子级标题
+            let contentBox = ele.children('ks-tab-content'); //主内容框
+            const content_item = ele.find('ks-tab-item');
+            const itemLength = content_item.length;
 
             //如果标题栏不存在 则新建
             if(!title.length){
@@ -5174,10 +5326,10 @@
             }
 
 
-            var currIndex = title_item.filter('[active]').index() || 0,
-                moveX = 0,
-                eleWidth = ele.width(true),
-                touchMaxWidth = itemLength * eleWidth;
+            let currIndex = title_item.filter('[active]').index() || 0;
+            let moveX = 0;
+            const eleWidth = ele.width(true);
+            const touchMaxWidth = itemLength * eleWidth;
 
 
             contentBox.addClass('ks-clear');
@@ -5195,9 +5347,9 @@
                     _titleStatus($(this).index());
                 }
             }).DOMchange('attr.active', function () {
-                var ths = $(this);
+                const ths = $(this);
                 if(ths.active()){
-                    var i = ths.index();
+                    const i = ths.index();
                     _play(i);
                     //ths.trigger('click'); //触发标题当前项click事件 暂时注释 会与tpl @事件冲突造成2次触发2021年1月23日 03:15:16
                 }
@@ -5212,8 +5364,8 @@
 
                 }, function (evn, touch) {
                     if (touch.action === 'left' || touch.action === 'right') {
-                        var mx = (moveX + touch.moveX);
-                        var max = 0 - (touchMaxWidth - eleWidth);
+                        let mx = (moveX + touch.moveX);
+                        const max = 0 - (touchMaxWidth - eleWidth);
                         mx = mx > 0 ? 0 : (mx < max ?  max : mx);
                         contentBox.addClass('ks-no-transition').css({transform : 'translateX(' + mx + 'px)'})
                     }
@@ -5239,12 +5391,12 @@
         //自定义组件 tag标签关闭
         $.render('ks-tag[close], ks-tag[edit]', function (ele) {
             ele = $(ele);
-            var attr = ele.attr();
+            const attr = ele.attr();
             ele.wrapInner('<span></span>');
             if ($.isset(attr.edit)) {
-                var input = $('<input type="hidden" value="' + ele.text() + '">');
+                const input = $('<input type="hidden" value="' + ele.text() + '">');
                 input.blur(function () {
-                    var val = input.val();
+                    const val = input.val();
                     input.attr('type', 'hidden');
                     input.prev().css('opacity', '').text(val);
                     $.callStrEvent.call(ele[0], attr.edit, val);
@@ -5259,9 +5411,9 @@
             }
 
             if ($.isset(attr.close)) {
-                var btn = $('<i icon="close"></i>');
+                const btn = $('<i icon="close"></i>');
                 btn.click(function (evn) {
-                    var x;
+                    let x;
                     attr.close && (x = $.callStrEvent.call(ele[0], attr.close, evn));
                     x !== false && ele.remove();
                     return false;//阻止冒泡
@@ -5273,15 +5425,14 @@
         //title必须在最后渲染
         $.render('[title]', function (ele) {//title提示文字处理
             ele = $(ele);
-            var tit = ele.attr('title');
-            if (tit) {
-                ele.hover(function () {
-                    $.showTip(ele);
-                    ele.attr('title', '');
-                }, function () {
-                    ele.attr('title', tit);
-                });
+            const tit = ele.attr('title');
+            if (!tit) {
+                return;
             }
+            //title只读取一次 避免hover时反复改属性触发渲染
+            ele.attr('data-ksa-title', tit).removeAttr('title').hover(function () {
+                $.showTip(ele, ele.attr('data-ksa-title'));
+            }, function () {});
         });
 
         $.render('ks-progress', function (ele) {
@@ -5306,12 +5457,11 @@
             width = Math.max(width, 0);
             span.css('width', width+'%');
 
-            let el_width = el.width(true,true);
-            let i_width = i_dom.width(true, true);
-            i_width = i_width > 20 ? i_width : 20;
-            let i_left = el_width ? el_width * value / 100 - i_width : 0;
-            i_left = i_left > 1 ? i_left : 1;
-            i_dom.css('left', i_left+'px');
+            //用CSS定位 避免每次更新读取布局
+            i_dom.css({
+                left : 'clamp(1.2em, ' + width + '%, calc(100% - 1.2em))',
+                transform : 'translateX(-50%)'
+            });
         }, 'attr.value');
 
         $.render('ks-announcement', function (ele) {
@@ -5323,7 +5473,7 @@
 
         //图标转换
         $.render('[icon]', function (ele) {
-            var icon = ele.attributes.icon.value;
+            const icon = ele.attributes.icon.value;
             if (icon) {
                 ele.className += ' ri-' + icon;
             }

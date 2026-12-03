@@ -13,7 +13,7 @@ function debug(data) {
     console.log.apply(this, arguments);//debug
 }
 
-var consoleGroupN = {};
+const consoleGroupN = {};
 
 function debugTime(key) {
     consoleGroupN[key] = consoleGroupN[key] >= 0 ? consoleGroupN[key] + 1 : 0;
@@ -27,7 +27,7 @@ function debugTime(key) {
 (function (document, undefined, K) {
     "use strict";
     //on绑定事件时的索引
-    var bindEventData = {};
+    const bindEventData = {};
 
     /**
      * 给事件对象统一加上阻止冒泡事件
@@ -48,7 +48,7 @@ function debugTime(key) {
 
     //浏览器不会单独解析table某个标签，它们必须有规则的在一起
     //所以需要针对table做单独的处理
-    var wrapMap = {
+    const wrapMap = {
         thead : [1, "<table>", "</table>"],
         col : [2, "<table><colgroup>", "</colgroup></table>"],
         tr : [2, "<table><tbody>", "</tbody></table>"],
@@ -57,7 +57,7 @@ function debugTime(key) {
     };
     wrapMap.tbody = wrapMap.tfoot = wrapMap.colgroup = wrapMap.caption = wrapMap.thead;
     wrapMap.th = wrapMap.td;
-    var rtagName = (/<([a-z][^\/>\x20\t\r\n\f]*)/i);
+    const rtagName = (/<([a-z][^\/>\x20\t\r\n\f]*)/i);
 
     /**
      * 字符串转虚拟dom
@@ -65,27 +65,33 @@ function debugTime(key) {
      * @returns {ActiveX.IXMLDOMNodeList | NodeListOf<ChildNode>}
      */
     function createDom(code, isEle) {
-        var fragment = document.createDocumentFragment();
-        var tag = (rtagName.exec(code) || ["", ""])[1].toLowerCase();
-        var wrap = wrapMap[tag] || wrapMap._default;
+        const fragment = document.createDocumentFragment();
+        const tag = (rtagName.exec(code) || ["", ""])[1].toLowerCase();
+        const wrap = wrapMap[tag] || wrapMap._default;
         //创建虚拟dom并写入字符串
-        //var dom = document.createRange().createContextualFragment(code);
-        var dom = fragment.appendChild(document.createElement("div"));
+        //const dom = document.createRange().createContextualFragment(code);
+        let dom = fragment.appendChild(document.createElement("div"));
         dom.innerHTML = wrap[1] + code + wrap[2];
-        var j = wrap[0];
+        let j = wrap[0];
         while (j--) {
             dom = dom.lastChild;
         }
+
         //script的处理
-        var globalScriptEvent = {}, //等待上一次script标签完成加载后需要执行的code
-            scriptLoadCallback = {}, //存在src属性的script标签 队列，load成功后自动删除
-            scriptSrcLast, scriptSrcLastID; //上一次存在src属性的script标签标记
+        const //等待上一次script标签完成加载后需要执行的code
+        globalScriptEvent = {}; //上一次存在src属性的script标签标记
+
+        const //存在src属性的script标签 队列，load成功后自动删除
+        scriptLoadCallback = {};
+
+        let scriptSrcLast;
+        let scriptSrcLastID;
         $(dom).find('script').map(function (ele) {
-            var script = document.createElement('script');
+            const script = document.createElement('script');
             $.loop($.attrs(ele), function (v, k) {
                 script[k] = v;
             });
-            var scriptID = $.objectID(script);
+            const scriptID = $.objectID(script);
             if (ele.src) {
                 scriptLoadCallback[scriptID] = ele;
                 script.onload = function () {
@@ -112,7 +118,7 @@ function debugTime(key) {
         });
 
 
-        var eles = [];
+        const eles = [];
         $.loop(dom.childNodes, function (e) {
             if (!isEle || (e.nodeType !== 3 && e.nodeType !== 8)) {
                 eles.push(e);
@@ -122,7 +128,7 @@ function debugTime(key) {
     }
 
     $.getScript = function(url, callFun){
-        var script = document.createElement('script');
+        const script = document.createElement('script');
         script.src = url;
         script.onload = function () {
             callFun && callFun();
@@ -131,7 +137,7 @@ function debugTime(key) {
     }
 
     $.getCSS = function(url, callFun){
-        var script = document.createElement('link');
+        const script = document.createElement('link');
         script.rel = 'stylesheet';
         script.type = 'text/css';
         script.href = url;
@@ -150,8 +156,8 @@ function debugTime(key) {
      * @returns {tempDom}
      */
     function tempDom(code, callback, reOrder) {
-        var dom;
-        var isFunc = $.isFunction(code);
+        let dom;
+        const isFunc = $.isFunction(code);
         if (code instanceof $) {
             dom = code;
         } else if ($.isDomAll(code)) {
@@ -163,9 +169,9 @@ function debugTime(key) {
             dom = createDom(code);
         }
         //将传入的html或dom对象添加到虚拟dom中
-        var length = this.length;
+        const length = this.length;
         $.loop(this, function (ele, index) {
-            var isClone = index !== length - 1;
+            let isClone = index !== length - 1;
             if (isFunc) {
                 dom = code.call(ele, index, ele.innerHTML);
                 if ($.isString(dom)) {
@@ -180,10 +186,10 @@ function debugTime(key) {
                 }
                 dom = $.toArray(dom);
             }
-            var n = !reOrder ? dom.length : 0;
-            var i = reOrder ? dom.length - 1 : 0;
+            const n = !reOrder ? dom.length : 0;
+            let i = reOrder ? dom.length - 1 : 0;
             while (reOrder ? i >= 0 : i < n) {
-                var eles = dom[i];
+                let eles = dom[i];
                 eles = !isClone ? eles : $(eles).clone(true, true)[0];
                 callback.call(ele, ele, eles);
                 reOrder ? i-- : i++;
@@ -202,7 +208,7 @@ function debugTime(key) {
         if (!selector || !ele || ele.nodeType !== 1) {
             return false
         }
-        var matchesSelector = ele.matches || ele.matchesSelector || ele.webkitMatchesSelector || ele.mozMatchesSelector || ele.msMatchesSelector || ele.oMatchesSelector;
+        const matchesSelector = ele.matches || ele.matchesSelector || ele.webkitMatchesSelector || ele.mozMatchesSelector || ele.msMatchesSelector || ele.oMatchesSelector;
         try {
             return matchesSelector.call(ele, selectorStr(selector));
         } catch (e) {
@@ -218,7 +224,7 @@ function debugTime(key) {
      * @returns {[]}
      */
     function dir(element, key, selector) {
-        var rdom = [];
+        const rdom = [];
         $.loop(element, function (el) {
             while ((el = el[key])) {
                 if (!selector || isSelectDom(el, selector)) {
@@ -242,7 +248,7 @@ function debugTime(key) {
         if(selector.substr(0,1) =='>'){
             selector = ':scope '+selector;
         }
-        var ele = dom.querySelectorAll(selector);
+        let ele = dom.querySelectorAll(selector);
         //如果选择器没有找到 尝试查找ks-selector属性
         if (!ele.length && selector.indexOf('[') === -1) {
             ele = dom.querySelectorAll('[ks-selector="' + selector + '"]');
@@ -251,7 +257,7 @@ function debugTime(key) {
     }
 
     function $(selector) {
-        var dt = new K_S_A(selector);
+        const dt = new K_S_A(selector);
         dt.__proto__ = K;
         return dt;
     }
@@ -273,11 +279,11 @@ function debugTime(key) {
                 }
 
             } else if ($.isFunction(selector)) {
-                $.ready(selector);
+                $(document).ready(selector);
                 return;
             }
-            var length = selector.length;
-            var obj = {};
+            const length = selector.length;
+            const obj = {};
             $.loop(selector, function (ele, key) {
                 obj[key] = ele;
             });
@@ -302,7 +308,7 @@ function debugTime(key) {
      * @param callback
      * @returns {*}
      */
-    var DocumentReadyFunction = [];
+    let DocumentReadyFunction = [];
     K.ready = function (callback) {
         this.map(function (ele) {
             //如果是document与window的事件 则送到队列中 防止多次触发
@@ -325,7 +331,7 @@ function debugTime(key) {
      */
     K.DOMchange = function (action, Callback) {
         this.map(function (ele) {
-            var isBindEvent = ele.KSADOMchangeEvent ? true : false;
+            const isBindEvent = ele.KSADOMchangeEvent ? true : false;
             if (!ele.KSADOMchangeEvent) {
                 ele.KSADOMchangeEvent = {};
             }
@@ -341,7 +347,7 @@ function debugTime(key) {
                 return;
             }
             $(ele).on('KSADOMchange', function (e) {
-                var ths = this, Arg = e.KSAcallbackArgs;
+                const ths = this, Arg = e.KSAcallbackArgs;
                 Arg[0] = Arg[0].toLowerCase();
                 //Arg参数 1=动作 2=新值 3=旧值
                 if (!this.KSADOMchangeEvent || !this.KSADOMchangeEvent[Arg[0]]) {
@@ -363,15 +369,15 @@ function debugTime(key) {
      * @returns {*|jQuery|HTMLElement}
      */
     K.clone = function (withs, deepWith) {
-        var newObj = $();
+        const newObj = $();
         this.each(function (index, ele) {
-            var eleID = $.objectID(ele);
-            var events = bindEventData[eleID];
-            var newEle = ele.cloneNode(withs);
+            const eleID = $.objectID(ele);
+            const events = bindEventData[eleID];
+            const newEle = ele.cloneNode(withs);
             $.objectID(newEle, '');
             //复制事件
             if (deepWith && events) {
-                var $newEle = $(newEle);
+                const $newEle = $(newEle);
                 $.loop(events, function (evn, evnName) {
                     $.loop(evn, function (ev) {
                         $newEle.on(evnName, ev.selector, ev.callback);
@@ -386,7 +392,7 @@ function debugTime(key) {
 
 // ====================== 创建虚拟DOM ====================== //
     $.dom = function (code) {
-        var dom = createDom(code);
+        const dom = createDom(code);
         return dom.length === 1 ? dom[0] : dom;
     }
 
@@ -405,8 +411,8 @@ function debugTime(key) {
         }
 
         function _clsrun() {
-            var className = ele.getAttribute('class') || '';
-            var newClass = {};
+            const className = ele.getAttribute('class') || '';
+            let newClass = {};
             $.loop($.explode(' ', (className + ' ' + inClass), ''), function (val) {
                 val = val.trim();
                 if (val) {
@@ -448,9 +454,9 @@ function debugTime(key) {
      */
     K.addClass = function (name, ms) {
         if (name) {
-            var msArr = ms && $.isArray(ms) ? ms : null;
+            const msArr = ms && $.isArray(ms) ? ms : null;
             this.each(function (index, ele) {
-                var inms = msArr ? msArr[index] : ms;
+                const inms = msArr ? msArr[index] : ms;
                 eleUpdateClass(ele, name, false, inms);
             });
         }
@@ -467,10 +473,10 @@ function debugTime(key) {
      */
     K.removeClass = function (name, ms) {
         if (name) {
-            var msArr = ms && $.isArray(ms) ? ms : null;
+            const msArr = ms && $.isArray(ms) ? ms : null;
 
             this.each(function (index, ele) {
-                var inms = msArr ? msArr[index] : ms;
+                const inms = msArr ? msArr[index] : ms;
                 eleUpdateClass(ele, name, true, inms);
             });
         }
@@ -484,10 +490,10 @@ function debugTime(key) {
      * @returns {boolean}
      */
     K.hasClass = function (cls) {
-        var ele, i = 0;
+        let ele, i = 0;
         while ((ele = this[i++])) {
             if (ele.nodeType === 1) {
-                var cl = ele.getAttribute('class');
+                const cl = ele.getAttribute('class');
                 if (cl && cl.length && $.inArray(cls, $.explode(' ', cl, ''))) {
                     return true;
                 }
@@ -510,7 +516,7 @@ function debugTime(key) {
                         delete ele[k];
                         //更改模式
                     } else if ($.isset(value)) {
-                        var old = ele[k];
+                        const old = ele[k];
                         if (old !== value) {
                             ele[k] = value;
                             $(ele).trigger('KSADOMchange', ['attr.' + k, value, old]);
@@ -521,11 +527,11 @@ function debugTime(key) {
             return this;
             //读取模式
         } else {
-            var ele = this[0];
+            const ele = this[0];
             if (!ele) {
                 return;
             }
-            var dt = {};
+            const dt = {};
             $.loop(key, function (k) {
                 dt[key] = ele[key];
             });
@@ -538,7 +544,7 @@ function debugTime(key) {
     };
 
 
-    var ElementAttrBooleanArr = ['active', 'checked', 'selected', 'async', 'autofocus', 'autoplay', 'controls', 'defer', 'disabled', 'hidden', 'ismap', 'loop', 'multiple', 'open', 'readonly', 'required', 'scoped'];
+    const ElementAttrBooleanArr = ['active', 'checked', 'selected', 'async', 'autofocus', 'autoplay', 'controls', 'defer', 'disabled', 'hidden', 'ismap', 'loop', 'multiple', 'open', 'readonly', 'required', 'scoped'];
 
     /**
      * 读取指定元素所有attr属性值
@@ -548,9 +554,9 @@ function debugTime(key) {
         if (!ele || !ele.attributes) {
             return;
         }
-        var attrs = {};
+        const attrs = {};
         $.loop(ele.attributes, function (val) {
-            var v = val.value;
+            let v = val.value;
             if ($.inArray(val.name, ElementAttrBooleanArr)) {
                 v = $.inArray(val.name, ['checked', 'selected']) ? ele[val.name] : v;
                 v = v === '' ? true : !!v;
@@ -569,17 +575,17 @@ function debugTime(key) {
      * @constructor
      */
     function EleAttrPropUped(key, value, isCustom) {
-        var isValue = $.isset(value);
+        const isValue = $.isset(value);
         value = !!value;
         if (!isValue) {
-            var ele = this[0];
+            const ele = this[0];
             if (!ele) {
                 return;
             }
             if (ele.tagName === 'INPUT' && $.inArray(key, ['checked'])) {
                 return ele[key];
             }
-            var val = ele.getAttribute(key);
+            let val = ele.getAttribute(key);
             if ($.isNull(val)) {
                 val = ele[key];
             }
@@ -587,7 +593,7 @@ function debugTime(key) {
             return $.inArray(val, ['false', 'undefined', 'null']) ? false : !!val;
         } else if ($.isset(value)) {
             this.map(function (ele) {
-                var old = ele[key];
+                const old = ele[key];
                 if (old === value) {
                     return;
                 }
@@ -635,11 +641,11 @@ function debugTime(key) {
      */
     K.attr = function (key, value) {
         value = value === '' ? null : value;
-        var valueIsNull = value === null;
-        var isKey = $.isset(key);
-        var keyIsobj = $.isObject(key);
-        var isvalue = $.isset(value);
-        var md = '';
+        const valueIsNull = value === null;
+        const isKey = $.isset(key);
+        const keyIsobj = $.isObject(key);
+        const isvalue = $.isset(value);
+        let md = '';
         if (keyIsobj || (isKey && isvalue && !valueIsNull)) {
             md = 'set';
         } else if (isKey && valueIsNull) {
@@ -651,19 +657,19 @@ function debugTime(key) {
         if (!keyIsobj) {
             key = $.explode(' ', key, '');
         }
-        var dataAttr = {};//需要变更的-data属性
+        const dataAttr = {};//需要变更的-data属性
         if (md == 'get') {
-            var ele = this[0];
+            const ele = this[0];
             if (!ele) {
                 return;
             }
-            var attrs = {};
+            let attrs = {};
             //读取所有标签属性
             if (!isvalue && !isKey) {
                 attrs = $.attrs(ele);
             } else {
                 $.loop(key, function (k) {
-                    var attrV = ele.getAttribute(k);
+                    const attrV = ele.getAttribute(k);
                     if (!$.isNull(attrV)) {
                         attrs[k] = attrV;
                     }
@@ -676,7 +682,7 @@ function debugTime(key) {
             }
             //写入模式
         } else if (md == 'set') {
-            var sets;
+            let sets;
             if (keyIsobj) {
                 sets = key;
             } else {
@@ -687,10 +693,10 @@ function debugTime(key) {
             }
             if (sets) {
                 this.map(function (ele) {
-                    var oldAttrs = $.attrs(ele);
-                    var isUpdate;
+                    const oldAttrs = $.attrs(ele);
+                    let isUpdate;
                     $.loop(sets, function (val, k) {
-                        var odV = oldAttrs[k] === '' ? true : oldAttrs[k];//如果旧值是空值 则以true表示
+                        const odV = oldAttrs[k] === '' ? true : oldAttrs[k];//如果旧值是空值 则以true表示
 
                         //新旧值不同才更新
                         if (!odV || val !== odV) {
@@ -714,7 +720,7 @@ function debugTime(key) {
         } else if (md == 'del') {
 
             this.map(function (ele) {
-                var attrs = $.attrs(ele);
+                const attrs = $.attrs(ele);
                 $.loop(key, function (k) {
                     if (k.indexOf('data-') === 0) {
                         dataAttr[k.substr(5)] = null;
@@ -752,11 +758,11 @@ function debugTime(key) {
      */
     K.data = function (key, value) {
         value = value === '' ? null : value;
-        var valueIsNull = value === null;
-        var isKey = $.isset(key);
-        var keyIsobj = $.isObject(key);
-        var isvalue = $.isset(value);
-        var md = '';
+        const valueIsNull = value === null;
+        const isKey = $.isset(key);
+        const keyIsobj = $.isObject(key);
+        const isvalue = $.isset(value);
+        let md = '';
         if (keyIsobj || (isKey && isvalue && !valueIsNull)) {
             md = 'set';
         } else if (isKey && valueIsNull) {
@@ -772,8 +778,8 @@ function debugTime(key) {
                 if (!ele._KSAOS_COM_ELE_DATA) {
                     ele._KSAOS_COM_ELE_DATA = {};
                 }
-                var _Attrs = ele._KSAOS_COM_ELE_DATA;
-                var setData = {};
+                const _Attrs = ele._KSAOS_COM_ELE_DATA;
+                let setData = {};
                 if (keyIsobj) {
                     setData = key;
                 } else {
@@ -783,7 +789,7 @@ function debugTime(key) {
                 }
                 $.loop(setData, function (v, k) {
                     v = v === '' ? null : v;
-                    var sk = 'data-' + k;
+                    const sk = 'data-' + k;
                     if (!$.isObject(v)) {
                         //值为null则删除
                         if ($.isNull(v)) {
@@ -804,18 +810,17 @@ function debugTime(key) {
             return this;
 
         } else if (md == 'get') {
-            var ele = this[0];
+            const ele = this[0];
             if (!ele) {
                 return;
             }
             if (!ele._KSAOS_COM_ELE_DATA) {
                 ele._KSAOS_COM_ELE_DATA = {};
             }
+            const getdt = key ? {} : (ele._KSAOS_COM_ELE_DATA || {});
             if (key) {
-                var getdt = {};
-
                 $.loop(key, function (k) {
-                    var v = ele._KSAOS_COM_ELE_DATA[k];
+                    let v = ele._KSAOS_COM_ELE_DATA[k];
                     if (!$.isset(v)) {
                         v = ele.getAttribute('data-' + k);
                     }
@@ -829,7 +834,6 @@ function debugTime(key) {
                     return getdt;
                 }
             } else {
-                var getdt = ele._KSAOS_COM_ELE_DATA || {};
                 $.loop(this.attr(), function (val, k) {
                     if (k.indexOf('data-') === 0) {
                         getdt[k.substr(5)] = val;
@@ -841,7 +845,7 @@ function debugTime(key) {
             }
         } else if (md === 'del') {
             this.map(function (ele) {
-                var _Attrs = ele._KSAOS_COM_ELE_DATA;
+                const _Attrs = ele._KSAOS_COM_ELE_DATA;
                 if (_Attrs) {
                     $.loop(key, function (k) {
                         if ($.isset(_Attrs[k])) {
@@ -877,7 +881,7 @@ function debugTime(key) {
      */
     K.empty = function () {
         this.map(function (ele) {
-            var h = ele.innerHTML;
+            const h = ele.innerHTML;
             ele.innerHTML = '';
             $(ele).trigger('KSADOMchange', ['html', '', h]);
         });
@@ -896,7 +900,7 @@ function debugTime(key) {
             this.map(function (ele, index) {
                 if ($.inArray(ele.tagName, ['INPUT', 'SELECT', 'TEXTAREA'])) {
                     if ($.isFunction(value)) {
-                        var oldvalue = ele.value;
+                        let oldvalue = ele.value;
                         if (ele.tagName == 'SELECT' && ele.multiple) {
                             oldvalue = [];
                             $.loop(ele.options, function (e) {
@@ -908,11 +912,11 @@ function debugTime(key) {
                     //所有选中状态必须经过attr函数 否则无法完成变更事件触发
                     switch (ele.tagName) {
                         case 'INPUT':
-                            var tp = ele.getAttribute('type');
+                            let tp = ele.getAttribute('type');
                             tp = tp.indexOf('ks-') === 0 ? tp.substr(3) : tp;
 
                             if (tp === 'checkbox') {
-                                var val = $(ele).attr('value');
+                                const val = $(ele).attr('value');
                                 if ($.isset(val)) {
                                     $(ele).checked($.isArray(value) ? $.inArray(val, value) : val == value);
                                 } else {
@@ -933,7 +937,7 @@ function debugTime(key) {
 
                                 }else{
                                     $.loop(ele.options, function (e) {
-                                        var r = $.inArray(e.value, value);
+                                        const r = $.inArray(e.value, value);
                                         if (r != e.selected) {
                                             e.selected = r;
                                             $(e).attr('selected', 'selected');
@@ -955,16 +959,16 @@ function debugTime(key) {
 
             //获取值，如果有多个对象，则按数组顺序返回对应值
         } else {
-            var t = [];
-            var ele = this[0];
+            const t = [];
+            const ele = this[0];
             if (!ele || ele.disabled) {
                 return;
             }
 
-            var tg = ele.tagName;
+            const tg = ele.tagName;
             switch (tg) {
                 case 'INPUT':
-                    var tp = ele.getAttribute('type');
+                    let tp = ele.getAttribute('type');
                     tp = tp.indexOf('ks-') === 0 ? tp.substr(3) : tp;
                     if ($.inArray(tp, ['checkbox', 'radio'])) {
                         ele.checked && t.push(ele.value);
@@ -1000,21 +1004,20 @@ function debugTime(key) {
     K.text = function (value) {
         if ($.isset(value)) {
             this.map(function (ele, index) {
+                const oldtxt = ele.textContent;
                 if (ele.nodeType === 1 || ele.nodeType === 11 || ele.nodeType === 9) {
-                    var oldtxt = ele.textContent;
                     if (oldtxt != value) {
                         ele.textContent = $.isFunction(value) ? value.call(ele, index, oldtxt) : value;
                         $(ele).trigger('KSADOMchange', ['html', value, oldtxt]);
                     }
                 } else if (ele.nodeType === 3) {
-                    var oldtxt = ele.textContent;
                     ele.textContent = $.isFunction(value) ? value.call(ele, index, oldtxt) : value;
                     $(ele).trigger('KSADOMchange', ['html', value, oldtxt]);
                 }
             });
             return this;
         } else {
-            var t = [];
+            const t = [];
             this.map(function (ele) {
                 t.push(ele.textContent || '');
             });
@@ -1028,7 +1031,7 @@ function debugTime(key) {
      * @returns {string|K}
      */
     K.contents = function () {
-        var newObj = $();
+        const newObj = $();
         this.map(function (ele) {
             $.loop(ele.childNodes, function (e) {
                 newObj.push(e);
@@ -1051,7 +1054,7 @@ function debugTime(key) {
             });
             return this;
         } else {
-            var t = [];
+            const t = [];
             this.map(function (ele) {
                 t.push(ele.innerHTML || ele.textContent);
             });
@@ -1059,7 +1062,7 @@ function debugTime(key) {
         }
     };
     K.outerHtml = function () {
-        var t = [];
+        const t = [];
         this.map(function (ele) {
             t.push(ele.outerHTML || ele.textContent);
         });
@@ -1073,18 +1076,18 @@ function debugTime(key) {
      * @returns {{}}
      */
     K.formData = function (isFormData) {
-        var formData = {};
-        var ele = this[0];
+        let formData = {};
+        const ele = this[0];
         if (isFormData) {
             formData = new FormData(ele);
         } else {
             $(ele).find('input, textarea, select').each(function (i, el) {
                 el = $(el);
-                var name = el.attr('name');
+                let name = el.attr('name');
                 name = name ? name.trim() : '';
                 if (name) {
-                    var val = el.val();
-                    var type = el.attr('type');
+                    const val = el.val();
+                    const type = el.attr('type');
                     let isArr = /\[\]$/.test(name);
                     if(isArr){
                         name = name.replace(/(.*?)\[\]&/ig, '$1');
@@ -1132,7 +1135,7 @@ function debugTime(key) {
      * @returns {*}
      */
     K.serialize = function () {
-        var dt = this.formData();
+        const dt = this.formData();
         return $.urlGetString(dt, true);
     }
 
@@ -1223,7 +1226,7 @@ function debugTime(key) {
      */
     K.wrap = function (html) {
         this.map(function (e, index) {
-            var dom = $.dom($.isFunction(html) ? html.call(e, index) : html);
+            const dom = $.dom($.isFunction(html) ? html.call(e, index) : html);
             $(e).after(dom);
             $(dom).html(e);
         });
@@ -1238,7 +1241,7 @@ function debugTime(key) {
      * @returns {*}
      */
     K.wrapAll = function (html) {
-        var dom = $($.isFunction(html) ? html.call(e, index) : html);
+        const dom = $($.isFunction(html) ? html.call(e, index) : html);
         $(this[0]).before(dom);
         dom.html(this);
         return this;
@@ -1253,7 +1256,7 @@ function debugTime(key) {
     K.wrapInner = function (html) {
         this.map(function (e) {
             e = $(e);
-            var dom = $($.isFunction(html) ? html.call(e, index) : html);
+            const dom = $($.isFunction(html) ? html.call(e, index) : html);
             dom.html(e.contents());
             e.html(dom);
         });
@@ -1269,15 +1272,15 @@ function debugTime(key) {
      */
     K.height = function (val, isMargin) {
         if (!$.isset(val) || val === true) {
-            var dom = this[0];
+            const dom = this[0];
             if (!dom) {
                 return;
             }
             if (dom === window || dom === document) {
                 return document.documentElement.clientHeight || document.body.clientHeight;
             } else {
-                var size = dom.offsetHeight;
-                var css = $.intval(this.css('paddingBottom paddingTop borderBottomWidth borderTopWidth marginBottom marginTop'));
+                let size = dom.offsetHeight;
+                const css = $.intval(this.css('paddingBottom paddingTop borderBottomWidth borderTopWidth marginBottom marginTop'));
                 //真实尺寸
                 if (val !== true) {
                     size -= (css.paddingBottom + css.paddingTop + css.borderBottomWidth + css.borderTopWidth);
@@ -1301,12 +1304,12 @@ function debugTime(key) {
      */
     K.width = function (val, isMargin) {
         if (!$.isset(val) || val === true) {
-            var dom = this[0];
+            const dom = this[0];
             if (dom === window || dom === document) {
                 return document.documentElement.clientWidth || document.body.clientWidth;
             } else {
-                var size = dom.offsetWidth;
-                var css = $.intval(this.css('paddingLeft paddingRight borderLeftWidth borderRightWidth marginLeft marginRight'));
+                let size = dom.offsetWidth;
+                const css = $.intval(this.css('paddingLeft paddingRight borderLeftWidth borderRightWidth marginLeft marginRight'));
                 //真实尺寸
                 if (val !== true) {
                     size -= (css.paddingLeft + css.paddingRight + css.borderLeftWidth + css.borderRightWidth);
@@ -1329,7 +1332,7 @@ function debugTime(key) {
      * @returns {{top: number, left: number}}
      */
     K.offset = function () {
-        var ele = this[0];
+        const ele = this[0];
         if (!ele) {
             return;
         }
@@ -1340,8 +1343,8 @@ function debugTime(key) {
             };
         }
 
-        var rect = ele.getBoundingClientRect();
-        var win = ele.ownerDocument.defaultView;
+        const rect = ele.getBoundingClientRect();
+        const win = ele.ownerDocument.defaultView;
         return {
             top : rect.top + win.pageYOffset,
             left : rect.left + win.pageXOffset
@@ -1357,7 +1360,7 @@ function debugTime(key) {
         this.map(function (e) {
 
             e.style.display = '';
-            var isnone = document.defaultView.getComputedStyle(e, null).display === 'none';
+            const isnone = document.defaultView.getComputedStyle(e, null).display === 'none';
             e.style.display = isnone ? "block" : '';
             $(e).trigger('KSADOMchange', ['show']);
         });
@@ -1396,35 +1399,35 @@ function debugTime(key) {
             return;
         }
         Atimes = parseInt(Atimes || 0) || 2000;
-        var id = $.AnimationFrameCache._index++;
-        var start;
-        var aObj = $.AnimationFrameCache[id] = {};
-        var _Atime = 0;//每帧间隔时间
-        var _Aindex = 0; //帧顺序
-        var numbersIsArr = $.isArray(numbers);
+        const id = $.AnimationFrameCache._index++;
+        let start;
+        const aObj = $.AnimationFrameCache[id] = {};
+        let _Atime = 0;//每帧间隔时间
+        let _Aindex = 0; //帧顺序
+        const numbersIsArr = $.isArray(numbers);
 
         //计算步进值 = 总值 / 每帧时间间隔 * 当前帧值
         function _stepVal(val, time) {
             time = parseFloat(time).toFixed(0);
-            var rate = Math.min((time / Atimes).toFixed(2), 1);
+            const rate = Math.min((time / Atimes).toFixed(2), 1);
             //debug('完成度：'+(rate *100)+'%');
             return parseInt(val * rate);
         }
 
-        var lastTime;  //最后一次触发时间
+        let lastTime;  //最后一次触发时间
         function _thisRun(timestamp) {
             if (!aObj.start) {
                 aObj.start = timestamp;
             }
             start = aObj.start;
             //距离第一次的时间间隔
-            var progress = parseInt(timestamp - start);
+            const progress = parseInt(timestamp - start);
             let callNumber;
             //记录与上一次动画的间隔时间
             if (!_Atime) {
                 _Atime = parseInt(timestamp - lastTime);
             }
-            var callResult;
+            let callResult;
             if (_Atime > 0 && progress <= Atimes) {
                 _Aindex++;
                 if (numbersIsArr) {
@@ -1461,15 +1464,15 @@ function debugTime(key) {
      */
     K.scrollTop = function (val, AnimationTime) {
         if (!$.isset(val)) {
-            var dom = this[0];
+            let dom = this[0];
             if (dom === document) {
                 dom = dom.scrollingElement;
             }
             return dom ? dom.scrollTop : 0;
         } else {
             this.map(function (e) {
-                var top = e.scrollTop;
-                var distance = val - top; //需要滚动的距离
+                const top = e.scrollTop;
+                const distance = val - top; //需要滚动的距离
                 //5px内不需要动画
                 if (AnimationTime && distance >= -5 && distance <= 5) {
                     AnimationTime = false;
@@ -1498,15 +1501,15 @@ function debugTime(key) {
     K.reachBottom = function(callFun, Nus){
         Nus = Nus ? Nus : 50; //触底距离多少开始回调
         this.map(function(ele){
-            var isDom = ele === document;
-            var isCall;
-            var S;
+            const isDom = ele === document;
+            let isCall;
+            let S;
             $(ele).scroll(function(){
-                var ths =$(this);
-                var scrollTop =ths.scrollTop();//滚动高度
-                var viewH = ths.height(true); //可见高度
-                var contentH = isDom ? $('html')[0].scrollHeight : this.scrollHeight;//内容高度
-                var scY = Math.abs(scrollTop - (contentH - viewH));
+                const ths =$(this);
+                const scrollTop =ths.scrollTop();//滚动高度
+                const viewH = ths.height(true); //可见高度
+                const contentH = isDom ? $('html')[0].scrollHeight : this.scrollHeight;//内容高度
+                const scY = Math.abs(scrollTop - (contentH - viewH));
 
                 if(!isCall && scY < Nus){ //到达底部100px时,加载新内容
                     callFun.call(ele, ele);
@@ -1534,8 +1537,8 @@ function debugTime(key) {
             this.map(function (e) {
                 e.scrollLeft = parseFloat(val);
 
-                var left = e.scrollLeft;
-                var distance = val - left; //需要滚动的距离
+                const left = e.scrollLeft;
+                const distance = val - left; //需要滚动的距离
                 //5px内不需要动画
                 if (AnimationTime && distance >= -5 && distance <= 5) {
                     AnimationTime = false;
@@ -1565,10 +1568,13 @@ function debugTime(key) {
      * @returns {{}|unknown}
      */
     K.css = function (key, value) {
-        var cssNumber = [
+        const cssNumber = [
             'animation-iteration-count', 'column-count', 'fill-opacity', 'flexGrow', 'flex-shrink', 'font-weight', 'grid-area', 'grid-column', 'grid-column-end', 'grid-column-start', 'grid-row', 'grid-row-end', 'grid-row-start', 'line-height', 'opacity', 'order', 'orphans', 'widows', 'z-index', 'zoom'];
         value = value === '' ? null : value;
-        var sets, gets = {}, keyIsObj = $.isObject(key), isValue = $.isset(value);
+        let sets;
+        const gets = {};
+        const keyIsObj = $.isObject(key);
+        const isValue = $.isset(value);
         if (key) {
             if (!isValue && keyIsObj) {
                 sets = key;
@@ -1576,9 +1582,9 @@ function debugTime(key) {
                 sets = {};
                 sets[key] = value;
             }
-            var style = [];
+            let style = [];
             $.loop(sets, function (value, key) {
-                var soukey = key.replace(/^(-moz-|-ms-|-webkit-|-o-|\+|_|\*)/ig, '');
+                const soukey = key.replace(/^(-moz-|-ms-|-webkit-|-o-|\+|_|\*)/ig, '');
                 if (!$.inArray(soukey, cssNumber) && $.isNumber(value)) {
                     value = value + 'px';
                 }
@@ -1588,10 +1594,10 @@ function debugTime(key) {
             style = style.length ? $.implode('; ', style) : '';
             if (sets) {
                 this.map(function (e) {
-                    var isEdit;
+                    let isEdit;
                     $.loop(sets, function (v, k) {
                         if (e.style[k] != v) {
-                            var oldv = e.style[k];
+                            const oldv = e.style[k];
                             e.style.setProperty(k, v);
                             $(e).trigger('KSADOMchange', ['css.' + k, v, oldv]);
                             isEdit = 1;
@@ -1602,8 +1608,8 @@ function debugTime(key) {
                 return this;
             } else {
                 if (this[0]) {
-                    var getkeys = $.explode(' ', key, '');
-                    var sty = window.getComputedStyle(this[0], null);
+                    const getkeys = $.explode(' ', key, '');
+                    const sty = window.getComputedStyle(this[0], null);
                     $.loop(getkeys, function (val) {
                         gets[val] = sty[val];
                     });
@@ -1630,13 +1636,14 @@ function debugTime(key) {
         if (!dt) {
             return;
         }
+        let i, val;
         if (dt instanceof $ || $.isArrayLike(dt)) {
-            var length = dt.length;
+            const length = dt.length;
             if (!length) {
                 return;
             }
             for (i = 0; i < dt.length; i++) {
-                var val = dt[i];
+                val = dt[i];
                 if ((actions && (actions === 'first' || (actions === 'last' && i === length - 1))) || fun(val, i, i) === true) {
                     return val;
                 }
@@ -1649,13 +1656,12 @@ function debugTime(key) {
                 }
             }
         } else if ($.isObject(dt)) {
-            var keys = Object.keys(dt),
-                i = 0,
-                len = keys.length,
-                key, val;
+            const keys = Object.keys(dt);
+            i = 0;
+            const len = keys.length;
             if (len) {
-                for (key in keys) {
-                    var k = keys[key];
+                for (const key in keys) {
+                    const k = keys[key];
                     val = dt[k];
                     if ((actions && (actions === 'first' || (actions === 'last' && i === len - 1))) || fun(val, k, i) === true) {
                         return val;
@@ -1686,15 +1692,15 @@ function debugTime(key) {
      * @returns {[]}
      */
     $.map = K.map = function (elements, callback) {
-        var isThis = false;
+        let isThis = false;
         if (!callback && $.isFunction(elements)) {
             callback = elements;
             elements = this;
             isThis = true;
         }
-        var newArr = [], i = 0;
+        let newArr = [], i = 0;
         $.loop(elements, function (val, k) {
-            var r = callback.call(isThis ? val : window, val, k, i);
+            const r = callback.call(isThis ? val : window, val, k, i);
             if (r !== null && $.isset(r)) {
                 newArr.push(r);
             }
@@ -1711,7 +1717,7 @@ function debugTime(key) {
      * @returns {*[]}
      */
     $.slice = K.slice = function () {
-        var arr = $();
+        const arr = $();
         $.loop([].slice.apply(this, arguments), function (e) {
             arr.push(e);
         });
@@ -1723,8 +1729,8 @@ function debugTime(key) {
      * @param ele
      */
     K.push = function (ele) {
-        var ths = this;
-        var length = ths.length ? ths.length : 0;
+        const ths = this;
+        let length = ths.length ? ths.length : 0;
         if (ele instanceof $) {
             ele.each(function (_, e) {
                 ths[length] = e;
@@ -1753,9 +1759,9 @@ function debugTime(key) {
      * @returns {*}
      */
     K.eq = function (n) {
-        var isArr = $.isArray(n);
+        const isArr = $.isArray(n);
 
-        var obj = $();
+        const obj = $();
         this.map(function (e, i) {
             if ((isArr && $.inArray(i, n)) || (!isArr && i == n)) {
                 obj.push(e);
@@ -1770,8 +1776,8 @@ function debugTime(key) {
      * @returns {number}
      */
     K.index = function () {
-        var ele = this[0];
-        var index = -1;
+        const ele = this[0];
+        let index = -1;
         if (ele) {
             $(ele).parent().children().each(function (i, e) {
                 if (e == ele) {
@@ -1797,7 +1803,7 @@ function debugTime(key) {
      * @returns {any}
      */
     K.last = function () {
-        var n = this.length > 1 ? this.length - 1 : 0;
+        const n = this.length > 1 ? this.length - 1 : 0;
         return $(this[n]);
     }
 
@@ -1808,7 +1814,7 @@ function debugTime(key) {
      * @returns {boolean} 返回 false | true
      */
     K.is = function (selector) {
-        var s = false;
+        let s = false;
         this.map(function (ele) {
 
             if (isSelectDom(ele, selector)) {
@@ -1826,7 +1832,7 @@ function debugTime(key) {
      */
     K.find = function (selector) {
         selector = selector || '*';
-        var rdom = $();
+        const rdom = $();
         this.map(function (ele) {
             $.loop(selectorAll(ele, selector), function (el) {
                 rdom.push(el);
@@ -1856,7 +1862,8 @@ function debugTime(key) {
      */
     K.children = function (selector) {
         selector = selector || '*';
-        var rdom = $(), ri = 0;
+        const rdom = $();
+        let ri = 0;
         this.map(function (ele) {
             $.loop(ele.childNodes, function (el) {
                 if (isSelectDom(el, selector)) {
@@ -1873,7 +1880,8 @@ function debugTime(key) {
      * 遍历所有子级（包括文本节点）
      */
     K.childAll = function () {
-        var rdom = $(), ri = 0;
+        const rdom = $();
+        let ri = 0;
         this.map(function (ele) {
             $.loop(ele.childNodes, function (el) {
                 rdom[ri] = el;
@@ -1892,7 +1900,8 @@ function debugTime(key) {
      */
     K.siblings = function (selector) {
         selector = selector || '*';
-        var rdom = $(), ri = 0;
+        const rdom = $();
+        let ri = 0;
         this.map(function (ele) {
             //同父级下所有直接子级（不包含自己）
             $.loop(ele.parentNode.childNodes, function (el) {
@@ -1914,9 +1923,10 @@ function debugTime(key) {
      */
     K.parent = function (selector) {
         selector = selector || '*';
-        var rdom = $(), ri = 0;
+        const rdom = $();
+        let ri = 0;
         this.map(function (ele) {
-            var el = ele.parentNode;
+            const el = ele.parentNode;
             if (el != ele && isSelectDom(el, selector)) {
                 rdom[ri] = el;
                 ri++;
@@ -1933,7 +1943,8 @@ function debugTime(key) {
      * @returns {*}
      */
     K.parents = function (selector) {
-        var rdom = $(), ri = 0;
+        const rdom = $();
+        let ri = 0;
         $.loop(dir(this, 'parentNode', selector), function (el) {
             rdom[ri] = el;
             ri++;
@@ -1950,7 +1961,8 @@ function debugTime(key) {
      */
     K.prev = function (selector) {
         selector = selector || '*';
-        var rdom = $(), ri = 0;
+        const rdom = $();
+        let ri = 0;
         this.map(function (ele, i) {
             if (isSelectDom(ele.previousElementSibling, selector)) {
                 rdom[ri] = ele.previousElementSibling;
@@ -1967,7 +1979,8 @@ function debugTime(key) {
      * @returns {*}
      */
     K.prevAll = function (selector, isAll) {
-        var rdom = $(), ri = 0;
+        const rdom = $();
+        let ri = 0;
         $.loop(dir(this, (isAll ? 'previousSibling' : 'previousElementSibling'), selector), function (el) {
             rdom[ri] = el;
             ri++;
@@ -1984,7 +1997,8 @@ function debugTime(key) {
      */
     K.next = function (selector) {
         selector = selector || '*';
-        var rdom = $(), ri = 0;
+        const rdom = $();
+        let ri = 0;
         this.map(function (ele) {
             if (isSelectDom(ele.nextElementSibling, selector)) {
                 rdom[ri] = ele.nextElementSibling;
@@ -2001,7 +2015,8 @@ function debugTime(key) {
      * @returns {*}
      */
     K.nextAll = function (selector, isAll) {
-        var rdom = $(), ri = 0;
+        const rdom = $();
+        let ri = 0;
         this.map(dir(this, (isAll ? 'nextSibling' : 'nextElementSibling'), selector), function (ele) {
             rdom[ri] = ele;
             ri++;
@@ -2035,7 +2050,7 @@ function debugTime(key) {
         };
         event = event.split(/\s/);
         return this.each(function (_, ele) {
-            var kid = $.objectID(ele);
+            const kid = $.objectID(ele);
             bindEventData[kid] = bindEventData[kid] || {};
 
             $.loop(event, function (evn) {
@@ -2043,9 +2058,9 @@ function debugTime(key) {
                 if (evn == 'ready') {
                     return $(document).ready(callback);
                 }
-                var useCapture = false;
+                const useCapture = false;
                 //得到事件对象
-                var handler = eventParse(evn);
+                const handler = eventParse(evn);
                 handler.fun = callback;
                 handler.selector = selector;
                 //触发事件函数
@@ -2066,10 +2081,10 @@ function debugTime(key) {
                     if(e.isStop || (e.target.nodeName ==='KS-BTN' && $(e.target).disabled())){
                         return false;
                     }
-                    var args = arguments;
+                    const args = arguments;
                     //如果存在选择器则遍历所有触发路径
                     if(selector){
-                        var els = selectorAll(ele, selector);
+                        const els = selectorAll(ele, selector);
                         $.loop(e.path, function(val){
                             if($.inArray(val, els)){
                                 if (callback.apply(val, args) === false) {
@@ -2098,7 +2113,7 @@ function debugTime(key) {
 				参数2 = 回调函数
 				参数3 = true = 事件句柄在捕获阶段执行 false = 默认。事件句柄在冒泡阶段执行
 				 */
-                var realEvn = evn.replace(/\..*/, '');
+                const realEvn = evn.replace(/\..*/, '');
                 ele.addEventListener(realEvn, handler.call, useCapture);
             })
         });
@@ -2110,19 +2125,19 @@ function debugTime(key) {
      * @returns {$}
      */
     K.off = function (event, callback) {
-        var isCall = callback ? 1 : 0;
+        const isCall = callback ? 1 : 0;
         callback = callback ? callback : function () {
             return false
         };
         event = $.explode(' ', event, '');
         this.map(function (ele) {
-            var kid = $.objectID(ele);
+            const kid = $.objectID(ele);
             $.loop(event, function (evn) {
-                var evnDt = bindEventData[kid] && bindEventData[kid][evn] ? bindEventData[kid][evn] : null;
+                const evnDt = bindEventData[kid] && bindEventData[kid][evn] ? bindEventData[kid][evn] : null;
                 evn = evn.replace(/\..*/, '');
                 if (evnDt) {
                     //如果没有指定 需删除的事件 则遍历删除所有
-                    var delN = 0;
+                    let delN = 0;
                     $.loop(evnDt, function (val, i) {
                         if (val && (!isCall || val.callback === callback)) {
                             ele.removeEventListener(evn, val.handler.call, val.useCapture);
@@ -2164,7 +2179,7 @@ function debugTime(key) {
             }
             this.on('select', function (evn) {
 
-                var txt = window.getSelection ? window.getSelection().toString() : document.selection.createRange().text;
+                const txt = window.getSelection ? window.getSelection().toString() : document.selection.createRange().text;
                 func.call(this, evn, txt);
             });
         } else {
@@ -2181,8 +2196,8 @@ function debugTime(key) {
      * Author: cr180.com <cr180@cr180.com>
      */
     K.touchlong = function (fun, moveFun, endFun) {
-        var S, x = 0, y = 0;
-        var lastX = 0, lastY = 0;
+        let S, x = 0, y = 0;
+        let lastX = 0, lastY = 0;
         this.on('touchstart touchmove touchend mousedown mouseup mouseout mouseleave', function (e) {
 
             if ($.inArray(e.type, ['touchstart', 'mousedown'])) {
@@ -2207,7 +2222,7 @@ function debugTime(key) {
                     //结束
                     $(document).on('touchend.touchlong mouseup.touchlong', function (de) {
 
-                        var _dom = document.elementFromPoint(lastX, lastY);
+                        const _dom = document.elementFromPoint(lastX, lastY);
                         de.ksaX = lastX;
                         de.ksaY = lastY;
                         endFun && endFun.call(e.target, de); //this指向触发元素 回调参数为当前坐标最顶层DOM
@@ -2215,8 +2230,8 @@ function debugTime(key) {
                     });
                 }, 400);
             } else if ($.inArray(e.type, ['touchmove', 'mouseleave'])) {
-                var x1 = (e.changedTouches ? e.changedTouches[0].pageX : e.pageX) || 0;
-                var y1 = (e.changedTouches ? e.changedTouches[0].pageY : e.pageY) || 0;
+                const x1 = (e.changedTouches ? e.changedTouches[0].pageX : e.pageX) || 0;
+                const y1 = (e.changedTouches ? e.changedTouches[0].pageY : e.pageY) || 0;
                 if (Math.abs(x1 - x) > 25 || Math.abs(y1 - y) > 25) {
                     clearTimeout(S);
                 }
@@ -2236,12 +2251,12 @@ function debugTime(key) {
      * @returns {*}
      */
     K.touch = function (startFun, moveFun, endFun, path) {
-        var X = 0, Y = 0, action, isRun, moveTime;
-        var touchNames = 'ontouchstart' in document.documentElement ? 'touchstart touchmove touchend' : 'mousedown mousemove mouseup';
-        var startEvent;
+        let X = 0, Y = 0, action, isRun, moveTime;
+        const touchNames = 'ontouchstart' in document.documentElement ? 'touchstart touchmove touchend' : 'mousedown mousemove mouseup';
+        let startEvent;
         this.on(touchNames, function (e) {
             startEvent = e;
-            var ex = 0, ey = 0, cx = 0, cy = 0;
+            let ex = 0, ey = 0, cx = 0, cy = 0;
             //鼠标或手指按下
             if ($.inArray(e.type, ['touchstart', 'mousedown'])) {
                 X = ex = (e.targetTouches ? e.targetTouches[0].pageX : e.pageX) || 0;
@@ -2259,7 +2274,7 @@ function debugTime(key) {
                 cy = ey - Y; //得到xy终点坐标
                 //滑动距离必须超过10个像素时才触发
                 if (!action && (Math.abs(cx) > 8 || Math.abs(cy) > 8)) {
-                    var ages = $.rightTriangleAge(cx, cy);
+                    const ages = $.rightTriangleAge(cx, cy);
                     //滑动角度判断 15度以内为左右滑动
                     if (ages.scale < 15) {
                         action = cx > 0 ? 'right' : 'left';
@@ -2290,11 +2305,11 @@ function debugTime(key) {
                 ey = (e.changedTouches ? e.changedTouches[0].pageY : e.pageY) || 0;
                 cx = ex - X;
                 cy = ey - Y; //得到xy终点坐标
-                var mTime = e.timeStamp - moveTime;//整个触摸过程的时间
-                var isX = $.inArray(action, ['left', 'right']),
-                    isY = $.inArray(action, ['up', 'down']);
-                var scaleX = (Math.abs(cx) / $(this).width(true) * 100), //横向移动比例
-                    scaleY = (Math.abs(cy) / $(this).height(true) * 100); //纵向移动比例
+                const mTime = e.timeStamp - moveTime;//整个触摸过程的时间
+                const isX = $.inArray(action, ['left', 'right']), isY = $.inArray(action, ['up', 'down']);
+                const //横向移动比例
+                      scaleX = (Math.abs(cx) / $(this).width(true) * 100),
+                      scaleY = (Math.abs(cy) / $(this).height(true) * 100); //纵向移动比例
                 //如果触摸时间超过800ms 移动比例必须超过50%才算一个动作
                 if (mTime >= 800 && ((isX && scaleX < 50) || (isY && scaleY < 50))) {
                     action = '';
@@ -2330,7 +2345,7 @@ function debugTime(key) {
      * @constructor
      */
     $.Event = function (name) {
-        var events
+        let events;
         try {
             events = new Event(name, {bubbles : true, cancelable : true});
         } catch (e) {
@@ -2351,7 +2366,7 @@ function debugTime(key) {
      */
     K.addEvent = function (name, func, useCapture, isRun, runDel) {
         this.map(function (ele) {
-            var eEvn = $.Event(name);
+            const eEvn = $.Event(name);
             ele.addEventListener(name, func, useCapture);
             if (isRun) {
                 ele.dispatchEvent(eEvn);
@@ -2385,7 +2400,7 @@ function debugTime(key) {
             if ($.isFunction(ele[event.type])) {
                 ele[event.type]();
             } else {
-                var e = $.Event(event);
+                const e = $.Event(event);
                 e.KSAcallbackArgs = args;
                 ele.dispatchEvent(e);
             }
@@ -2415,22 +2430,22 @@ function debugTime(key) {
         //已知四个坐标组成直角四边形 根据勾股定理推测出直角三角形后得到每个角的角度
         a = Math.abs(a); //取绝对值
         b = Math.abs(b); // 取绝对值
-        var c = Math.sqrt(a * a + b * b); //求c边长
+        const c = Math.sqrt(a * a + b * b); //求c边长
         //余弦定理 求bc的弧度
-        var bc = Math.acos((a * a + c * c - b * b) / (2.0 * a * c));
+        let bc = Math.acos((a * a + c * c - b * b) / (2.0 * a * c));
         //bc弧度转角度 得到结束坐标端三角度数
         bc = parseInt((bc / Math.PI * 180) * 10000) / 10000;
         //ac角度 = 90 - bc角度
-        var ac = 90 - bc;
+        const ac = 90 - bc;
         return {scale : bc, a : a, b : b, c : c, age : {ab : 90, ac : ac, bc : bc}};
     }
 // ====================== 当前或指定url格式化为对象 ====================== //
     $.url = function (url, param) {
-        var u = [];
+        let u = [];
         if (url) {
             u = url.match(/^((\w+:)?\/\/)?(.+\.\w+)?(:\d+)?([^?#]+)([^#]*)(#.*)?$/i);
         }
-        var P = {
+        const P = {
             url : url ? url : location.href,
             origin : url ? (u[1] || '') : location.origin,
             https : url ? (u[2] && u[2] === 'https' ? true : false) : location.protocol,
@@ -2443,7 +2458,7 @@ function debugTime(key) {
             hash : url ? (u[7] ? u[7] : '') : location.hash
         };
         P.get = $.urlGetObject(P.search);
-        var isParam = false;
+        let isParam = false;
         if (param && !$.isEmpty(param)) {
             param = $.isString(param) ? $.urlGetObject(param) : param;
             isParam = true;
@@ -2454,7 +2469,7 @@ function debugTime(key) {
         }
 
         if (P.pathname) {
-            var pn = P.pathname;
+            const pn = P.pathname;
             //去掉前后/
             $.loop(pn.split("/"), function (val, k) {
                 if (val !== '') {
@@ -2485,7 +2500,7 @@ function debugTime(key) {
      * @returns {{}}
      */
     $.urlGetObject = function (url) {
-        var param = {};
+        const param = {};
         if ($.isString(url)) {
             if (url.substr(0, 1) == '?') {
                 url = url.substr(1);
@@ -2508,9 +2523,9 @@ function debugTime(key) {
      * @returns {string}
      */
     $.urlGetString = function (url, isEncode) {
-        var str = '';
+        let str = '';
         if ($.isObject(url)) {
-            var u = [];
+            const u = [];
             $.loop(url, function (value, key) {
                 if (value === undefined) {
                     value = '';
@@ -2518,7 +2533,7 @@ function debugTime(key) {
                 if (isEncode) {
                     value = encodeURIComponent(value);
                 }
-                key && value && u.push(key + "=" + value);
+                key && value !== undefined && value !== null && u.push(key + "=" + value);
             });
             str = $.implode('&', u);
         }
@@ -2526,37 +2541,40 @@ function debugTime(key) {
     }
 
 // ====================== AJAX ====================== //
-    var jsonpID = 1;
+    let jsonpID = 1;
     /**
      * ajax方法与jQuery基本一致
      * 注：data值不再做任何二次处理，直接放入FormData提交，所以POST时支持文件与参数同时传递，无需其他设置
      * @param option
      */
     $.ajax = function (option) {
-        var getType = option.type ? option.type.toUpperCase() : 'GET',
-            headers = option.header || {},
-            dataType = option.dataType ? option.dataType.toLowerCase() : 'html',
-            jsonpCallback = option.jsonpCallback || '',
-            jsonp = option.jsonp,
-            responseData;
-        option.data = option.data ? option.data : {};
-        option.data.KAJAX = true;
+        let getType = option.type ? option.type.toUpperCase() : 'GET';
+        const headers = option.header || {};
+        const dataType = option.dataType ? option.dataType.toLowerCase() : 'html';
+        const jsonpCallback = option.jsonpCallback || '';
+        const jsonp = option.jsonp;
+        let responseData;
+        if ($.isObjectPlain(option.data)) {
+            option.data = Object.assign({}, option.data, {KAJAX : true});
+        } else if (!option.data) {
+            option.data = {KAJAX : true};
+        }
         option.async = option.async === undefined ? true : option.async;
         option.progress = option.progress ? option.progress : null; //上传进度回调函数
         //JSONP直接创建script插入到dom后回调
         if (dataType == 'jsonp') {
             //复制回调函数名
-            var copyCallback = $.isFunction(jsonpCallback) ? ('jsonpCallback' + (jsonpID++)) : jsonpCallback;
+            let copyCallback = $.isFunction(jsonpCallback) ? ('jsonpCallback' + (jsonpID++)) : jsonpCallback;
 
             window[copyCallback] = function () {
                 responseData = arguments;
             }
             option.data.jsonpCallback = copyCallback;
-            var script = document.createElement('script');
+            const script = document.createElement('script');
             script.src = $.urlAdd(option.url, option.data);
             script.type = 'text/javascript';
             $(script).on('load', function (e) {
-                var result = responseData[0];
+                const result = responseData[0];
                 $(this).remove();
 
                 if (jsonpCallback == copyCallback) {
@@ -2581,7 +2599,7 @@ function debugTime(key) {
 
             if (getType == 'POST') {
                 if (!(option.data instanceof FormData)) {
-                    var _data = new FormData();
+                    let _data = new FormData();
                     $.loop(option.data, function (val, key) {
                         if ($.isObject(val)) {
                             $.loop(val, function (v, k) {
@@ -2602,11 +2620,11 @@ function debugTime(key) {
                 getType = 'POST';
             }
 
-            var A = new XMLHttpRequest();
-            if(A.upload){
-                A.upload.addEventListener('progress', function(event) {
-                  const percent = Math.round((event.loaded / event.total) * 100);
-                  option.progress && option.progress(percent);
+            const A = new XMLHttpRequest();
+            if (A.upload) {
+                A.upload.addEventListener('progress', function (event) {
+                    const percent = Math.round((event.loaded / event.total) * 100);
+                    option.progress && option.progress(percent);
                 });
             }
 
@@ -2615,42 +2633,37 @@ function debugTime(key) {
             $.loop(headers, function (val, k) {
                 A.setRequestHeader(k, val);
             });
-            
-            A.send(option.data);
 
+            let result = null;
             A.onreadystatechange = function () {
-                if (A.readyState === 4) {
-                    var result = A.responseText;
-                    if (A.status === 200) {
-                        if (dataType === 'script') {
-                            (1, eval)(result);
-                        } else if (dataType === 'xml') {
-                            result = A.responseXML;
-                        } else if (dataType === 'json') {
-                            result = /^\s*$/.test(result) ? null : JSON.parse(result);
-                        }
-                        $.isFunction(option.success) && option.success.call(this, result);
-                    } else {
-                        $.isFunction(option.error) && option.error.call(this, result, A.status);
+                if (A.readyState !== 4) return;
+                result = A.responseText;
+                if (A.status >= 200 && A.status < 300) {
+                    if (dataType === 'script') {
+                        (1, eval)(result);
+                    } else if (dataType === 'xml') {
+                        result = A.responseXML;
+                    } else if (dataType === 'json') {
+                        result = /^\s*$/.test(result) ? null : JSON.parse(result);
                     }
-                    option.complete && option.complete.call(this, result, A.status); //请求完成执行回调
+                    $.isFunction(option.success) && option.success.call(A, result);
+                } else {
+                    $.isFunction(option.error) && option.error.call(A, result, A.status);
                 }
-            }
-            //如果是同步请求
-            if(option.async === false && A.readyState === 4){
-                $.isFunction(option.success) && option.success(A.responseText);
-            }
+                option.complete && option.complete.call(A, result, A.status); //请求完成执行回调
+            };
+
             //超时处理
-            var EvnTimeout;
-            if (option.timeout > 0) {
-                EvnTimeout = setTimeout(function () {
-                    A.onreadystatechange = function () {
-                    }
-                    A.abort()
-                    $.isFunction(option.error) && option.error.call(this, result, A.status);
-                    option.complete && option.complete.call(this, result, A.status); //请求完成执行回调
+            if (option.async !== false && option.timeout > 0) {
+                setTimeout(function () {
+                    A.onreadystatechange = function () {};
+                    A.abort();
+                    $.isFunction(option.error) && option.error.call(A, result, A.status);
+                    option.complete && option.complete.call(A, result, A.status); //请求完成执行回调
                 }, option.timeout)
             }
+
+            A.send(option.data);
         }
     }
 // ====================== 元素监听 ====================== //
@@ -2661,9 +2674,9 @@ function debugTime(key) {
      * @param Args
      */
     $.getIncludeFunc = function (Args) {
-        var argsNames = Args.callee.toString().match(/^function(\s[^(]+)?\(([^)]+)?\){/);
+        let argsNames = Args.callee.toString().match(/^function(\s[^(]+)?\(([^)]+)?\){/);
         if (argsNames && argsNames[2]) {
-            var dt = {};
+            const dt = {};
             argsNames = $.explode(',', argsNames[2], '');
             $.loop(argsNames, function (v, k) {
                 v = v.trim();
@@ -2690,7 +2703,7 @@ function debugTime(key) {
         this.setTimeoutMap[skey] = window.setTimeout(func, time);
     }
 
-    var autoIDMap = {};
+    const autoIDMap = {};
     /**
      * 根据key获得一个自增ID
      * @param key
@@ -2706,7 +2719,7 @@ function debugTime(key) {
     /**
      * 对象的唯一ID累加变量
      */
-    var _KSAobjectIDIndex = 1;
+    let _KSAobjectIDIndex = 1;
 
     /**
      * 获取一个对象的唯一ID
@@ -2715,9 +2728,9 @@ function debugTime(key) {
      * @returns {number}
      */
     $.objectID = function (obj, newID) {
-        var keyName = '_uniqueID_';
-        var isValue = $.isset(newID);
-        var isdel = newID === '';
+        const keyName = '_uniqueID_';
+        const isValue = $.isset(newID);
+        const isdel = newID === '';
         if (obj instanceof HTMLElement) {
             if (isdel) {
                 $.isset(obj[keyName]) && delete obj[keyName];
@@ -2801,8 +2814,8 @@ function debugTime(key) {
                 }
             });
         }
-        var originalEL; //原始节点
-        var eleIsSript;
+        let originalEL; //原始节点
+        let eleIsSript;
         if (Config.el) {
             originalEL = $(Config.el);
             eleIsSript = originalEL[0].tagName ==='SCRIPT';
@@ -2811,13 +2824,13 @@ function debugTime(key) {
             }
         }
         Config.methods = Config.methods ? Config.methods : {};
-        var renderFunc = Config.render;
+        const renderFunc = Config.render;
         delete Config.render;
-        var _Rn = {
+        const _Rn = {
             Template : Config.tpl.trim(),
             el : '',
             init : function(){
-                var ts = this;
+                const ts = this;
                 ts.formatHTML();
                 Config.mounted = function(){
 
@@ -2830,7 +2843,7 @@ function debugTime(key) {
                     Config.el = originalEL;
 
                     this.$nextTick(function () {
-                        var eles = [].slice.call(this.$el.childNodes);
+                        const eles = [].slice.call(this.$el.childNodes);
                         $(this.$el).after(eles).remove(); //渲染完成
                         renderFunc && renderFunc.call(Config, originalEL);
                     });
@@ -2839,10 +2852,10 @@ function debugTime(key) {
                 return new Vue(Config);
             },
             formatHTML : function () {
-                var code = '<div>'+this.Template+'</div>';
+                let code = '<div>'+this.Template+'</div>';
                 //规整语法 去掉{{}}里面的空白字符
                 code = code.replace(/{{(.*?)}}/g, function () {
-                    var str = arguments[1].trim();
+                    let str = arguments[1].trim();
                     str = str.replace('&lt;', '<');
                     str = str.replace('&gt;', '>');
                     str = str.replace('&amp;', '&');
@@ -2854,13 +2867,13 @@ function debugTime(key) {
                         return arguments[0]+' v-ks-select="'+arguments[2]+'"'
                     });
                 code = code.replace(/{{(((if|loop)(\s+.*?))|(\/(if|loop)))}}/g, function () {
-                    var arg = arguments;
+                    const arg = arguments;
                     if (arg[1].substr(0, 1) === '/') {
                         return '</template>';
                     } else {
                         arg[4] = arg[4].trim();
                         if(arg[3] === 'loop'){
-                            var st = arg[4].split(' ');
+                            const st = arg[4].split(' ');
                             if(st[2]){
                                 return '<template v-for="('+st[2]+', '+st[1]+') in '+st[0]+'">';
                             }else{
@@ -2878,7 +2891,7 @@ function debugTime(key) {
                     return '</template><template v-else>';
                 });
 
-                var el = document.createRange().createContextualFragment(code);
+                const el = document.createRange().createContextualFragment(code);
                 this.el = el.childNodes[0];
                 this.el.style.display = 'none';
                 if(eleIsSript){
@@ -2931,17 +2944,17 @@ function debugTime(key) {
             return false;
         }
 
-        var length = !!obj && "length" in obj && obj.length, type = typeof (obj);
+        const length = !!obj && "length" in obj && obj.length, type = typeof (obj);
         return type === "array" || length === 0 || (typeof length === "number" && length > 0 && (length - 1) in obj);
     };
 
     $.isLoop = function (obj) {
-        var length = !!obj && "length" in obj && obj.length, type = typeof (obj);
+        const length = !!obj && "length" in obj && obj.length, type = typeof (obj);
         return type === "array" || length === 0 || (typeof length === "number" && length > 0 && (length - 1) in obj);
     };
 
     $.isNumber = function (v) {
-        var tp = typeof (v);
+        const tp = typeof (v);
         return (tp === 'string' || tp === 'number') && !isNaN(v);
     }
 
@@ -2994,7 +3007,7 @@ function debugTime(key) {
      * @returns {*|boolean}
      */
     $.isIndom = function (e) {
-        return e && e instanceof HTMLElement && !$.inArray(document.compareDocumentPosition(e), [35, 37]);
+        return !!(e && e.nodeType === 1 && document.documentElement.contains(e));
     }
 
     $.isNull = function (v) {
@@ -3002,7 +3015,8 @@ function debugTime(key) {
     }
 
     $.inArray = function (val, dt, rkey) {
-        var S = false, valisArr = $.isArray(val);
+        let S = false;
+        const valisArr = $.isArray(val);
         $.loop(dt, function (v, k) {
             if ((valisArr && $.inArray(v, val)) || (!valisArr && val == v)) {
                 S = rkey ? k : true;
@@ -3014,7 +3028,7 @@ function debugTime(key) {
 
     $.count = function (dt) {
         if ($.isObject(dt)) {
-            var S = 0;
+            let S = 0;
             $.loop(dt, function(){
                 S++;
             });
@@ -3024,7 +3038,7 @@ function debugTime(key) {
     }
 
     $.arrayMerge = function () {
-        var arr = arguments[0] || {};
+        const arr = arguments[0] || {};
         $.loop(arguments, function (value, key) {
             if (key > 0 && $.isObject(value)) {
                 $.loop(value, function (val, k) {
@@ -3040,7 +3054,7 @@ function debugTime(key) {
      * @param dt
      */
     $.toArray = function (dt) {
-        var tp = typeof (dt);
+        const tp = typeof (dt);
         if ($.isArray(dt)) {
             return dt;
         } else if (tp === 'object') {
@@ -3049,7 +3063,7 @@ function debugTime(key) {
             } else if (dt instanceof NodeList) {
                 return [].slice.call(dt);
             } else if (dt instanceof $) {
-                var newdt = [];
+                const newdt = [];
                 dt.each(function (_, e) {
                     newdt.push(e);
                 });
@@ -3074,7 +3088,7 @@ function debugTime(key) {
         }
         //如果需要排除空值
         if ($.isset(notemp)) {
-            var news = [];
+            const news = [];
             $.loop(str, function (v) {
                 if (v != notemp) {
                     news.push(v);
@@ -3086,7 +3100,7 @@ function debugTime(key) {
     }
 
     $.implode = function (n, arr) {
-        var s = '', str = '';
+        let s = '', str = '';
         $.loop(arr, function (v) {
             str += s + v;
             s = n;
@@ -3095,7 +3109,7 @@ function debugTime(key) {
     }
 
     $.unset = function (dt, keys) {
-        var at = $.isObject(dt) ? 'object' : ($.isArray(dt) ? 'array' : null);
+        const at = $.isObject(dt) ? 'object' : ($.isArray(dt) ? 'array' : null);
         if (at) {
             keys = $.explode(' ', keys, '');
 
@@ -3147,7 +3161,7 @@ function debugTime(key) {
         str = len > 0 ? str.substr(len) : str;
 
         if($.isArray(val)){
-            var check = false;
+            let check = false;
             $.loop(val, function(v){
                 if(str.indexOf(v) !== -1){
                     check = true;
@@ -3170,7 +3184,7 @@ function debugTime(key) {
     }
 
     $.copy = function(text, showTip){
-        var textarea = $(document.createElement('textarea'));
+        const textarea = $(document.createElement('textarea'));
         $('body').append(textarea);
         textarea.val(text);
         textarea[0].select();
@@ -3199,7 +3213,7 @@ function debugTime(key) {
      * @return {Object} 根据keys参数 顺序返回
      */
     $.loopFieldValue = function (data=[], keys=[]){
-        var dt = {};
+        const dt = {};
         if(Array.isArray(data)){
             data.forEach(value => {
                 if(Array.isArray(keys)){
@@ -3266,7 +3280,7 @@ function debugTime(key) {
      */
     $.callStrEvent = function (code, param) {
         code = code.trim();
-        var fun = window[code] ? window[code] : new Function('return ' + code);
+        const fun = window[code] ? window[code] : new Function('return ' + code);
         return fun && $.isArray(param) ? fun.apply(this, param) : fun.call(this, param);
     }
 
@@ -3301,17 +3315,14 @@ function debugTime(key) {
     $.plugin = $.prototype;
     window.KSA = window.$ = $;
 
-    var requireScript = document.currentScript ? document.currentScript : document.scripts[document.scripts.length - 1];
-    var requireDir = requireScript.src.substr(0, requireScript.src.lastIndexOf('/') + 1);
+    const requireScript = document.currentScript ? document.currentScript : document.scripts[document.scripts.length - 1];
+    const requireDir = requireScript.src.substr(0, requireScript.src.lastIndexOf('/') + 1);
 
     $.requireDir = requireDir;
     $.require = function (srcs, refresh) {
         if (!arguments.length) {
             srcs = $.explode(' ', requireScript.getAttribute('module'), '');
             refresh = requireScript.getAttribute('refresh') !== null;
-            if (!args.length) {
-                return;
-            }
         }
         if (!$.isArray(srcs)) {
             srcs = $.explode(' ', srcs, '');
@@ -3320,12 +3331,12 @@ function debugTime(key) {
             if(!value){
                 return;
             }
-            var ext = value.substr(value.lastIndexOf('.'));
+            let ext = value.substr(value.lastIndexOf('.'));
             ext = ext ? ext.toLowerCase() : ext;
-            var isCSS = ext === '.css';
+            const isCSS = ext === '.css';
             value = 'module/' + value + (ext ? '' : '.js');
 
-            var file = document.createElement(isCSS ? 'link' : 'script');
+            const file = document.createElement(isCSS ? 'link' : 'script');
             if(refresh){
                 value += '?'+(new Date().getTime())
             }
@@ -3339,7 +3350,7 @@ function debugTime(key) {
                     url : requireDir + value,
                     type : 'GET',
                     async:false,
-                    dataType : 'script',
+                    dataType : 'html',
                     success : function(res){
                         file.text = res;
                         file.type = 'text/javascript';
@@ -3351,7 +3362,7 @@ function debugTime(key) {
             }
         });
     }
-    $.require(requireScript.getAttribute('module'), requireScript.getAttribute('refresh') !== undefined);
+    $.require(requireScript.getAttribute('module'), requireScript.getAttribute('refresh') !== null);
 
     return $;
 })(document);

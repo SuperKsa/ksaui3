@@ -16,15 +16,15 @@ $.table = function (options) {
         };
     }
 
-    var endFunCall = function(){
+    const endFunCall = function(){
         options.endFun && options.endFun.call(options, render.el);
-    }
+    };
 
     //行操作按钮事件触发组合
     function linBtnMenuEvent(conf, lineValue){
-        var e = event || window.event;
-        var btns = $(e.target);
-        var content = '';
+        const e = event || window.event;
+        const btns = $(e.target);
+        let content = '';
         $.loop(conf, function (val, key) {
             if(!val.if || ($.isFunction(val.if) && val.if(lineValue))) {
                 content += $.tag('p', {
@@ -38,7 +38,7 @@ $.table = function (options) {
         content = $(content);
         content.filter('[dropdown-event-key]').map(function (ele) {
             ele = $(ele);
-            var key = ele.attr('dropdown-event-key');
+            const key = ele.attr('dropdown-event-key');
             conf[key] && ele.click(function(){
                 conf[key].event(lineValue);
             });
@@ -73,7 +73,7 @@ $.table = function (options) {
     }
 
     $._tableID++;
-    var render = {
+    const render = {
         options : options,
         el : $(options.el),
         //内部使用的数据
@@ -84,7 +84,7 @@ $.table = function (options) {
         page : 1,
         tableClass : 'ks-table-list-' + $._tableID,
         init : function () {
-            var ths = this;
+            const ths = this;
 
             ths.dom = ths.createHtml();
 
@@ -112,8 +112,8 @@ $.table = function (options) {
                         return res;
                     },
                     btnEvent : function (key, value) {
-                        var arg = [].slice.call(arguments);
-                        var fun = options;
+                        const arg = [].slice.call(arguments);
+                        let fun = options;
                         $.loop($.explode('.', key), function (val) {
                             fun = fun[val];
                         });
@@ -126,7 +126,7 @@ $.table = function (options) {
                     },
                     //选中和取消选中 指定行
                     selectLine : function(line, value){
-                        var tr = ths.el.find('tr[data-key="'+line+'"]');
+                        const tr = ths.el.find('tr[data-key="'+line+'"]');
                         if(tr.find('input').checked()){
                             tr.addClass('ks-table-tr-checked');
                         }else{
@@ -176,18 +176,18 @@ $.table = function (options) {
         },
         //从API获取数据
         get : function (page, callFun) {
-            var ths = this;
+            const ths = this;
             //工具栏按钮状态全部禁用
             ths.el.find('.ks-table-toolbar ks-btn[data-table-btnindex]').each(function(_, ele){
                 ele = $(ele);
-                var btnIndex = ele.data('table-btnindex');
-                var obj = options;
+                const btnIndex = ele.data('table-btnindex');
+                let obj = options;
                 $.loop(btnIndex.split('.'), function(v){
                     obj = obj[v];
                 });
                 obj.disabled  &&ele.disabled(obj.disabled);
             });
-            var checkedAllinput = ths.el.find('input[ischeckall]');
+            const checkedAllinput = ths.el.find('input[ischeckall]');
             if(checkedAllinput.length){
                 checkedAllinput[0].checked = true;
                 checkedAllinput.checked(false).trigger('changeALL');
@@ -218,16 +218,16 @@ $.table = function (options) {
         },
         createBtn : function (dt, objIndex, eventParm, attrs) {
             attrs = attrs ? attrs : {};
-            var bindLineDataName = objIndex =='lineBtn' ? 'value' : '';
-            var h = '';
+            const bindLineDataName = objIndex =='lineBtn' ? 'value' : '';
+            let h = '';
             if (dt) {
                 if ($.isObject(dt)) {
                     $.loop(dt, function (value, key) {
-                        var btnIndex = objIndex ? (objIndex + '.' + key) : '';
+                        const btnIndex = objIndex ? (objIndex + '.' + key) : '';
                         if ($.isString(value)) {
                             value = {text : value};
                         }
-                        var click = btnIndex ? ('btnEvent(\'' + btnIndex + '\', ' + (eventParm || "''") + ', this)') : '';
+                        const click = btnIndex ? ('btnEvent(\'' + btnIndex + '\', ' + (eventParm || "''") + ', this)') : '';
                         if(value.if){
                             attrs['v-if'] = value.if;
                         }
@@ -253,12 +253,12 @@ $.table = function (options) {
         },
         //获得已选中数据
         getSelect : function(){
-            var ths = this;
-            var tr = ths.el.find('tr.ks-table-tr-checked');
-            var data = {};
+            const ths = this;
+            const tr = ths.el.find('tr.ks-table-tr-checked');
+            const data = {};
             $.loop(tr, function(ele){
                 ele = $(ele);
-                var key = ele.data('key');
+                const key = ele.data('key');
                 if(ths.$data.list && $.isset(ths.$data.list[key])){
                     data[key] = ths.$data.list[key];
                 }
@@ -266,12 +266,12 @@ $.table = function (options) {
             return data;
         },
         createHtml : function () {
-            var ths = this;
+            const ths = this;
             let tableClass = ths.tableClass;
             if(options.fixedHeight){
                 tableClass += ' ks-flex'
             }
-            var html = '<div class="' + tableClass + '" '+(options.fixedHeight ? ' vertical style="height:100%;"' : '')+'>';
+            let html = '<div class="' + tableClass + '" '+(options.fixedHeight ? ' vertical style="height:100%;"' : '')+'>';
 
             //处理工具栏按钮
             if (options.toolBtn) {
@@ -354,7 +354,7 @@ $.table = function (options) {
             return html;
         },
         bindEvent : function () {
-            var ths = this;
+            const ths = this;
             if (options.search) {
                 $(options.search).submit(function () {
                     ths.get(1);
