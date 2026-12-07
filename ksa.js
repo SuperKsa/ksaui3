@@ -24,7 +24,7 @@ function debugTime(key) {
     };
 }
 
-(function (document, undefined, K) {
+function $_KSA_$(document, undefined, K) {
     "use strict";
     //on绑定事件时的索引
     const bindEventData = {};
@@ -257,9 +257,7 @@ function debugTime(key) {
     }
 
     function $(selector) {
-        const dt = new K_S_A(selector);
-        dt.__proto__ = K;
-        return dt;
+        return new K_S_A(selector);
     }
 
     function K_S_A(selector) {
@@ -2167,7 +2165,10 @@ function debugTime(key) {
     K.hover = function (a, b) {
         return this.mouseenter(a).mouseleave(b || a);
     }
-
+    K.one = function(event, callback) {
+      this.on(event, callback);
+      this.off(event, callback); // 首次触发后立即解绑
+    }
     /**
      * 文本框文字选中事件
      * @param func
@@ -3313,7 +3314,6 @@ function debugTime(key) {
 
     //插件钩子 $.plugin.xxx = xxx;
     $.plugin = $.prototype;
-    window.KSA = window.$ = $;
 
     const requireScript = document.currentScript ? document.currentScript : document.scripts[document.scripts.length - 1];
     const requireDir = requireScript.src.substr(0, requireScript.src.lastIndexOf('/') + 1);
@@ -3365,4 +3365,11 @@ function debugTime(key) {
     $.require(requireScript.getAttribute('module'), requireScript.getAttribute('refresh') !== null);
 
     return $;
-})(document);
+}
+
+const KSA = $_KSA_$(document);
+
+window.KSA = window.$ = KSA;
+
+export default KSA;
+export {debug, debugTime};
