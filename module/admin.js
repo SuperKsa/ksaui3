@@ -84,27 +84,39 @@ $.KSAadminIframe = function(homeUrl){
                     const t = $(this);
                     //debug(t, t.attr(), t.data());
                     ths.open(t.data('url'), 1, t.text());
-                    ths.taskbarMove();
                 });
             });
             const cache = ths.cache();
-            if($.count(cache)){
-                $.loop(cache, function(v){
-                    v && v.url && v.title && ths.open(v.url, v.isOpen, v.title);
-                });
-            }else{
-                ths.open(ths.homeUrl, 1, 'home');
+            $.loop(cache, function(v){
+                v && v.url && v.title && ths.open(v.url, v.isOpen, v.title);
+            });
+            if(!ths.data[ths.homeUrl]){
+                ths.open(ths.homeUrl, 0, 'home');
+            }
+            if(!ths.currentUrl){
+                ths.change(ths.homeUrl);
             }
 
-            $('.ks-admin-taskbar-next').mousedown(function(){
-                ths.taskbarMove('left');
-                this._ksa_taskbarMove = window.setInterval(function(){
-                    ths.taskbarMove('left');
-                },200);
-            }).mouseup(function(){
-                window.clearInterval(this._ksa_taskbarMove);
-                delete this._ksa_taskbarMove;
-            }).showMenu('hover',[
+            const bindTaskbarScroll = function(selector, direction){
+                $(selector).mousedown(function(){
+                    const btn = this;
+                    const stopMove = function(){
+                        window.clearInterval(btn._ksa_taskbarMove);
+                        delete btn._ksa_taskbarMove;
+                        window.removeEventListener('mouseup', stopMove);
+                    };
+                    stopMove();
+                    ths.taskbarMove(direction);
+                    btn._ksa_taskbarMove = window.setInterval(function(){
+                        ths.taskbarMove(direction);
+                    }, 200);
+                    window.addEventListener('mouseup', stopMove);
+                });
+            };
+            bindTaskbarScroll('.ks-admin-taskbar-next', 'left');
+            bindTaskbarScroll('.ks-admin-taskbar-prev', 'right');
+
+            $('.ks-admin-taskbar-next').showMenu('hover',[
                 {
                     label : '关闭当前标签',
                     event : function(){
@@ -118,20 +130,7 @@ $.KSAadminIframe = function(homeUrl){
                     }
                 }
             ]);
-
-            $('.ks-admin-taskbar-prev').mousedown(function(){
-                ths.taskbarMove('right');
-                //0.3秒后快速移动标签
-                this._ksa_taskbarMove = window.setInterval(function(){
-                    ths.taskbarMove('right');
-                },200);
-            }).mouseup(function(){
-                window.clearInterval(this._ksa_taskbarMove);
-                delete this._ksa_taskbarMove;
-            });
             ths.taskbarMove();
-            ths.createIframe(ths.currentUrl);
-            ths.change(ths.currentUrl);
             return ths;
         },
         initTaskBarParam : function(){
@@ -166,7 +165,8 @@ $.KSAadminIframe = function(homeUrl){
                 if(ths.currentUrl === ths.homeUrl){
                     return;
                 }
-                showBar = ths.data[ths.currentUrl].taskBar;
+                const current = ths.data[ths.currentUrl];
+                showBar = current && current.taskBar;
             }
             if(showBar) {
                 showBar = $(showBar);
@@ -193,20 +193,20 @@ $.KSAadminIframe = function(homeUrl){
         //窗口切换
         change : function(url, param){
             const ths = this;
+            if(url === 'home'){
+                url = ths.homeUrl;
+            }
             ths.currentUrl = url;
-            if(url === ths.homeUrl || url ==='home'){
+            if(url === ths.homeUrl){
                 ths.home.active(true);
                 ths.bar.find('li').active(false);
-                url = ths.homeUrl;
             }else{
                 ths.home.active(false);
             }
             //切换iframe为活动状态
             const dt = ths.data[url];
             if(dt){
-                if(!dt.content || dt.param != param){
-                    ths.createIframe(url, param); //切换前可能还没有创建内容框架
-                }
+                ths.createIframe(url, param); //切换前可能还没有创建内容框架
 
                 $(dt.content).active(true).siblings().active(false);
                 $(dt.taskBar).active(true).siblings().active(false);
@@ -217,6 +217,7 @@ $.KSAadminIframe = function(homeUrl){
                 });
                 ths.data[url].isShow = true;
             }
+            ths.taskbarMove();
             ths.muChange(url);
         },
         //左侧菜单切换
@@ -259,17 +260,22 @@ $.KSAadminIframe = function(homeUrl){
         createIframe : function(url, param){
             const ths = this;
             let iframeUrl = url;
-            if(param && $.isObject(param)){
+            const hasParam = param && $.isObject(param) && !$.isEmpty(param);
+            if(hasParam){
                 iframeUrl = $.urlAdd(url, param);
             }
+            if(ths.data[url] && ths.data[url].content && !hasParam){
+                return ths.data[url].content;
+            }
+            iframeUrl = $.adminUrl(iframeUrl);
             if(ths.data[url] && ths.data[url].content){
-                let iframes = $(ths.data[url].content).find('iframe');
-                if(param && iframes.attr('src') != iframeUrl){
-                    iframes.attr('src', $.adminUrl(iframeUrl))
+                const iframes = $(ths.data[url].content).find('iframe');
+                if(hasParam && iframes.attr('src') !== iframeUrl){
+                    iframes.attr('src', iframeUrl);
                 }
                 return ths.data[url].content;
             }
-            const iframe = $('<div class="ks-admin-iframe" data-url="'+url+'"><iframe src="'+$.adminUrl(iframeUrl)+'" width="100%" height="100%"></iframe></div>');
+            const iframe = $('<div class="ks-admin-iframe" data-url="'+url+'"><iframe src="'+iframeUrl+'" width="100%" height="100%"></iframe></div>');
             ths.data[url].content =  iframe[0];
             this.dom.append(iframe);
             this.currentIframe = iframe.find('iframe');
@@ -289,7 +295,6 @@ $.KSAadminIframe = function(homeUrl){
             //切换到当前链接
             li.click(function(){
                 ths.change($(this).data('url'));
-                ths.taskbarMove(this);
             });
 
             //删除当前链接
@@ -299,7 +304,16 @@ $.KSAadminIframe = function(homeUrl){
             });
             //状态栏双击刷新
             li.dblclick(function(){
-                ths.currentIframe[0].contentWindow.location.reload(true);
+                const dt = ths.data[$(this).data('url')];
+                const iframe = dt && dt.content && $(dt.content).children('iframe')[0];
+                if(!iframe){
+                    return;
+                }
+                try {
+                    iframe.contentWindow.location.reload();
+                } catch (e) {
+                    // 跨域 iframe 不允许父页面读取 location
+                }
             });
             ths.bar.children('ul').append(li);
 
@@ -324,6 +338,9 @@ $.KSAadminIframe = function(homeUrl){
         open : function(url, isShow, title, param){
 
             const ths = this;
+            if(url === 'home'){
+                url = ths.homeUrl;
+            }
             if(!title){
                 title = ths.menu.find('[data-url="'+url+'"]').text();
             }
@@ -369,29 +386,33 @@ $.KSAadminIframe = function(homeUrl){
             if(!next.length){
                 next = t.prev();
             }
+            const isActive = t.active();
             //如果当前是活动窗口 则需要显示当前下一个窗口
-            if(t.active()){
+            if(isActive){
                 ths.change(next.length ? next.data('url') : 'home');
             }
             //隐藏左右切换更多按钮
             if(ths.isArrow && ths.taskBarContentWidth < ths.taskBarWidth){
                 ths.isArrow = false;
                 ths.taskBar.attr('more', '');
-                ths.initTaskBarParam();
             }
             t.remove();
             content.length && content.remove();
             ths.cache(url,'');
             delete ths.data[url];
             ths.initTaskBarParam();
+            if(isActive){
+                ths.taskbarMove();
+            }
         },
         closeAll : function(){
             const ths = this;
             ths.bar.find('li').each(function(i, ele){
                 ele = $(ele);
                 const url = ele.data('url');
+                const dt = ths.data[url];
 
-                ths.data[url].content && $(ths.data[url].content).remove();
+                dt.content && $(dt.content).remove();
                 ele.remove();
                 ths.cache(url,'');
                 delete ths.data[url];
@@ -400,6 +421,8 @@ $.KSAadminIframe = function(homeUrl){
             ths.change('home');
             ths.isArrow = false;
             ths.taskBarContentWidth = 0;
+            ths.bar.children('ul').css('left', 0);
+            ths.initTaskBarParam();
         }
     };
 
