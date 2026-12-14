@@ -1,13 +1,21 @@
+/**
+ * WSS客户端
+ * 保证websocket稳定连接，让业务专注完成自己的逻辑
+ * wss消息非常密集，消息队列应该由业务自行维护
+ */
 class WSSClient {
     /**
      * 创建一个WebSocket客户端实例
      * @param {string} url WebSocket服务器的URL
-     * @param {int} heartTime 心跳超时时间 秒
+     * @param {number} heartTime 心跳超时时间 秒
+     * @param heartMark_ping
+     * @param heartMark_pong
      */
-    constructor(url, heartTime = 1) {
+    constructor(url, heartTime = 1, heartMark_ping='ping', heartMark_pong='pong') {
         this.url = url;
+        this._heartMark_ping = heartMark_ping;
+        this._heartMark_pong = heartMark_pong;
         this.websocket = null;
-        this.isReconnecting = false;
         this.pingInterval = null;
         this.reconnectDelay = 1000; // 重连延迟时间（毫秒）
         this.pingIntervalTime = heartTime * 1000; // 心跳间隔时间（毫秒）
@@ -15,25 +23,35 @@ class WSSClient {
         this.PingLastTime = 0; //心跳 Ping 最后发送时间
 
         this.connectEd = false; // 是否已连接
+        this.closed = false; // 是否由业务主动关闭
+        this._state = 'idle'; // idle / connecting / open / reconnecting / closed
+        this.reconnectTimer = null;
         this.connectCall = [];
         this.closeCall = [];
         this.messageCallback = [];
-        this.SendQueue = []; //待发送消息队列
+    }
+
+    /**
+     * 获取连接状态：idle / connecting / open / reconnecting / closed
+     */
+    state() {
+        return this._state;
     }
 
     /**
      * 建立WebSocket连接
      */
     connect(callFunc) {
-        this.websocket = new WebSocket(this.url);
+        this.closed = false;
+        this._reconnectClear()._websocketClose()._stopHeartbeat();
+        this._state = 'connecting';
+        const socket = this.websocket = new WebSocket(this.url);
 
-        this.websocket.onopen = () => {
+        socket.onopen = () => {
+            if (socket !== this.websocket) return; // 旧连接事件，忽略
             console.log('WebSocket 连接已建立');
-            if (typeof $ === 'function' && $.layerHide) {
-                const Dialog = $('.ks-Dialog_warning');
-                Dialog.length && $.layerHide(Dialog.attr('key'));
-            }
             this.connectEd = true;
+            this._state = 'open';
             this.PongLastTime = new Date().getTime();
             this.startHeartbeat();
             this.connectCall.forEach((func) => {
@@ -42,23 +60,23 @@ class WSSClient {
             callFunc && callFunc();
         };
 
-        this.websocket.onclose = (e) => {
+        socket.onclose = (e) => {
+            if (socket !== this.websocket) return; // 旧连接事件，忽略
             const closeCode = e.code;
             const closeReason = e.reason;
             console.warn(`WebSocket 连接已关闭 关闭代码：${closeCode}，关闭原因：${closeReason}`);
-            if (typeof $ === 'function' && $.Dialog && !$('.ks-Dialog_warning').length) {
-                $.Dialog('warning', '与服务器连接已丢失，请等待');
-            }
             this.connectEd = false;
-            this.stopHeartbeat();
-            this.reconnect();
+            this._state = this.closed ? 'closed' : 'reconnecting';
+            this._stopHeartbeat();
+            if (!this.closed) this.reconnect();
             this.closeCall.forEach((func) => {
                 func();
             });
         };
 
-        this.websocket.onmessage = (event) => {
-            if (event.data === 'Pong') {
+        socket.onmessage = (event) => {
+            if (socket !== this.websocket) return; // 旧连接事件，忽略
+            if (event.data === this._heartMark_pong) {
                 // 收到心跳应答
                 this.connectEd = true;
                 this.PongLastTime = new Date().getTime();
@@ -67,7 +85,9 @@ class WSSClient {
                 try {
                     message = JSON.parse(event.data);
                     this.messageCallback.forEach((func) => {
-                        func(message);
+                        try {
+                            func(message);
+                        }catch (es) {}
                     });
                 } catch (e) {
                     console.error('消息回调报错', e)
@@ -82,14 +102,43 @@ class WSSClient {
      * 连接断开后自动重新连接
      */
     reconnect() {
-        if (this.isReconnecting) return;
+        if (this.closed || this.reconnectTimer) return; // 已有待执行的重连
 
-        this.isReconnecting = true;
+        this._state = 'reconnecting';
         console.log('尝试重新连接...');
-        setTimeout(() => {
-            this.connect();
-            this.isReconnecting = false;
+        this.reconnectTimer = setTimeout(() => {
+            this.reconnectTimer = null;
+            if (!this.closed) this.connect();
         }, this.reconnectDelay);
+    }
+
+    /**
+     * 清理重连
+     * @returns {WSSClient}
+     * @private
+     */
+    _reconnectClear() {
+        if (this.reconnectTimer) {
+            clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = null;
+        }
+        return this;
+    }
+
+    /**
+     * 主动直接关闭连接
+     * @returns {WSSClient}
+     * @private
+     */
+    _websocketClose() {
+        if (this.websocket) {
+            try {
+                this.websocket.close();
+                this.connectEd = false;
+            } catch { /* 旧连接已关闭 */
+            }
+        }
+        return this;
     }
 
     /**
@@ -99,23 +148,30 @@ class WSSClient {
         if (!this.pingIntervalTime) {
             return;
         }
+        this._stopHeartbeat();
+        const ths = this;
         this.pingInterval = setInterval(() => {
             let time = new Date().getTime();
-            if (this.connectEd && time - this.PongLastTime > this.pingIntervalTime * 5) {
-                console.log('心跳超时，连接已断开', time - this.PongLastTime);
-                this.websocket.close();
+            if (ths.connectEd && time - ths.PongLastTime > ths.pingIntervalTime * 5) {
+                console.log('心跳超时，连接已断开', time - ths.PongLastTime);
+                ths._websocketClose();
             }
-            if (time - this.PingLastTime > this.pingIntervalTime) {
-                this.sendPing();
+            if (time - ths.PingLastTime > ths.pingIntervalTime) {
+                ths.sendPing();
             }
         }, 1000);
     }
 
     /**
      * 停止心跳检测
+     * @private
      */
-    stopHeartbeat() {
-        this.pingInterval && clearInterval(this.pingInterval);
+    _stopHeartbeat() {
+        if (this.pingInterval) {
+            clearInterval(this.pingInterval);
+            this.pingInterval = null;
+        }
+        return this;
     }
 
     /**
@@ -131,25 +187,28 @@ class WSSClient {
      * @param {Object} message 要发送的消息对象
      * @param call
      */
-    send(message, call) {
+    send(message={}, call) {
 
-        if (this.websocket.readyState === WebSocket.OPEN) {
+        if (this.websocket?.readyState !== WebSocket.OPEN) {
+            return false;
+        }
+        try {
             this.websocket.send(JSON.stringify(message));
             call && call();
-        } else {
-            console.warn('WebSocket 连接未打开，无法发送消息', message);
-        }
+            return true;
+        }catch (e) {}
+        return false;
     }
 
     /**
      * 发送心跳消息
      */
     sendPing() {
-        if (this.websocket.readyState === WebSocket.OPEN) {
-            this.websocket.send('Ping');
+        if (this.websocket?.readyState === WebSocket.OPEN) {
+            this.websocket.send(this._heartMark_ping);
             this.PingLastTime = new Date().getTime();
         } else {
-            console.warn('发送心跳 Ping 连接已断开');
+            console.warn(`发送心跳 ${this._heartMark_ping} 连接已断开`);
         }
     }
 
@@ -160,4 +219,19 @@ class WSSClient {
     onClose(func) {
         typeof func == 'function' && this.closeCall.push(func);
     }
+
+    /** 主动关闭：停止心跳与自动重连；再次 connect 可重新启用。 */
+    close() {
+        this.closed = true;
+        this.connectEd = false;
+        this._state = 'closed';
+        this._reconnectClear()._stopHeartbeat()._websocketClose();
+    }
+}
+
+/* 浏览器中 globalThis 即 window；Node/测试环境同样可用 */
+if (typeof globalThis !== 'undefined' && globalThis.$) {
+    globalThis.$.WSSClient = function (...args) {
+        return new WSSClient(...args);
+    };
 }
