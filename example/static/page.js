@@ -34,10 +34,14 @@ $(document).ready(function () {
         let code = ele.html();
         code = $.trim(code, "\n");
         code = adjustIndentation(code);
-        ele.after(`<div class="doc-examplebox">
+        const box = $(`<div class="doc-examplebox">
         <div class="doc-preview">${code}</div>
         <pre class="doc-code"><code class="language-html">${html2Escape(code)}</code></pre>
         </div>`);
+        ele.after(box);
+        box.find('code').each(function (_, codeEl) {
+            window.hljs && hljs.highlightElement(codeEl);
+        });
         ele.remove();
     });
 });

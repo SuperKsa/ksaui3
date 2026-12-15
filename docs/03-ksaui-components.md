@@ -1,76 +1,71 @@
 # 03 · 组件库 `module/ksaui.js`
 
-`ksaui.js`（约 5368 行）在 `KSA` 之上提供三层能力：
+`module/ksaui.js` 在 KSA 之上提供三层能力：
 
-1. **声明式组件**：`ks-*` 自定义标签与 `type="ks-*"` 表单控件，自动渲染；
-2. **命令式 UI**：`$.layer` / `$.Dialog` / `$.toast` / `$.openWindow` 等弹层体系；
-3. **交互插件**：`showSelect` / `area` / `slide` / `announcement` 等 `$.plugin` 扩展。
+1. **声明式组件**：`ks-*` 标签、`type="ks-*"` 或 `ks-type="*"` 控件，由 `$.render` 自动增强；
+2. **命令式 UI**：`$.layer`、`$.Dialog`、`$.toast`、`$.openWindow` 等；
+3. **链式交互插件**：`formSubmit`、`listSelect`、`showSelect`、`showMenu`、`area`、`slide`、`announcement`。
 
-所有内容均包裹在 `(function ($) { ... })(KSA)` 中（18 行起），启动流程见 [01-architecture.md](./01-architecture.md)。
+整个文件是 `(function ($) { ... })(KSA)`，必须在 `ksa.js` 后加载。启动与 observer 细节见 [01-architecture.md](./01-architecture.md)。本文用选择器和函数名建立索引，不再列易过期的源码行号或总行数。
 
 ---
 
-## 1. 全局状态与组件注册表
+## 1. 全局状态与组件索引
 
-### 1.1 全局字段（19-64 行）
+### 1.1 全局字段
 
 | 字段 | 含义 |
 | --- | --- |
-| `$.ZINDEX` | 全局层级，初始 999，每创建一个 layer +10 |
-| `$.WINID` | 弹窗层初始 ID |
-| `$.W` / `$.H` | 当前窗口宽高（resize 时更新） |
-| `$.mouseX` / `$.mouseY` | 鼠标坐标（PC） |
-| `$.device` | `PC` / `MOBILE` |
-| `$.isMobile` / `$.isWechat` | 设备/微信环境 |
-| `$.IE` | IE 版本号（0 表示非 IE） |
-| `$.ksauiRenderTree` | 渲染注册表 `{selector: {callback, monitor}}` |
-| `$.UI__` | 版本信息（定义在根目录 `ui.js`：`{title: '凯撒UI2.0_cr', progress, progressText}`） |
+| `$.ZINDEX` | 全局层级计数，初始 999；创建非缓存 layer 时增加 10 |
+| `$.WINID` | 弹窗层初始 ID 相关值 |
+| `$.W` / `$.H` | 当前窗口宽高，resize 时更新 |
+| `$.mouseX` / `$.mouseY` | PC 鼠标坐标 |
+| `$.device` / `$.deviceView` | `PC` / `MOBILE` 及横竖屏状态 |
+| `$.isMobile` / `$.isWechat` / `$.IE` | 移动设备、微信、IE 环境标记 |
+| `$.ksauiRenderTree` | `{selector: rule}` 渲染注册表，rule 含 callback、monitor、monitorAttrs、monitorHtml、rendered |
+| `$.UI__` | 可选桌面壳版本信息，定义在 `ui.js` |
 
-### 1.2 声明式组件清单
+### 1.2 声明式选择器
 
-注册代码集中在 `3998-5363`（IIFE 内），下表按源码顺序给出选择器、渲染函数行号与 `monitor`：
+下表按功能归类；同一控件可能同时支持 `type` 与 `ks-type` 两种写法。`attr.*` / `html` 表示该规则声明的更新监听，未列出的属性不代表不能读取，而是变化后不会仅因 observer 自动调用该规则。
 
-| 选择器 | 行号 | monitor | 说明 |
-| --- | --- | --- | --- |
-| `ks-form` | 4000 | — | 表单结构重排（label/content/extra） |
-| `select[type=ks-select], input[ks-type=select]` | 4018 | `attr.value attr.data-value attr.disabled, html` | 下拉框增强（自定义列表/原生包装） |
-| `input[type=ks-radio]` | 4104 | — | 单选框 |
-| `input[type=ks-range]` | 4115 | — | 滑块 |
-| `input[type=ks-checkbox]` | 4121 | — | 复选框（支持父级 `max` 限制） |
-| `input[type=ks-checkbox-all]` | 4150 | — | 全选（支持半选 `indeter`） |
-| `input[type=ks-switch]` | 4196 | — | 开关（隐藏域保存 1/0） |
-| `input[type=ks-number]` | 4219 | — | 数字步进（长按连续加减） |
-| `input[type=ks-date]` | 4284 | — | 日期选择（点击弹出 `$.showDate`） |
-| `input[type=ks-color]` | 4300 / 4403 | — | 颜色选择（`$.colorPicker`） |
-| `input[type=ks-text/ks-tel]` | 4310 | — | 文本/电话输入（图标、清除、联想 API） |
-| `input[type=ks-password]` | 4384 | — | 密码（可见性切换） |
-| `textarea[type=ks-textarea]` | 4431 | — | 多行文本（字数统计、自动增高） |
-| `input[type=ks-area]` | 4458 | `attr.disabled` | 省市区选择 |
-| `input[type=ks-pic]` | 4528 | — | 图片上传（预览、多图、进度） |
-| `input[type=ks-file]` | 4644 | — | 文件上传（扩展名过滤、进度） |
-| `ks-star` | 4732 | `attr.value` | 星级评分展示 |
-| `.ks-slide` | 4744 | — | 轮播图（调用 `.slide()`） |
-| `table.ks-table[fixed-height]` | 4750 | — | 固定表头表格 |
-| `ks-btn[submit]` | 4800 | — | 提交按钮（绑定表单/回车） |
-| `ks-btn[reset]` | 4818 | — | 重置按钮 |
-| `ks-collapse` | 4840 | — | 折叠面板 |
-| `ks-price` | 4882 | `attr.value attr.unit` | 价格展示（单位/小数/千分位） |
-| `ks-card` | 4912 | `attr.label attr.size` | 卡片 |
-| `ks-alert` | 4957 | — | 警示框 |
-| `ks-avatar` | 4980 | `attr.label attr.src` | 头像 |
-| `ks-page` | 4995 | `attr.total attr.current` | 分页器 |
-| `ks` | 5086 | — | H5 主框架（有 `ks-side` 时横向排列） |
-| `ks-navbar` | 5095 | — | 底部导航 + 内容切换 |
-| `ks-row` | 5136 | — | 栅格行（含 `ks-col` 时 flex） |
-| `ks-tab` | 5144 | `html` | 选项卡（支持触摸滑动） |
-| `ks-tag[close], ks-tag[edit]` | 5240 | — | 可关闭/可编辑标签 |
-| `[title]` | 5274 | — | 原生 title 转为自定义浮层提示 |
-| `ks-progress` | 5287 | `attr.value` | 进度条 |
-| `ks-announcement` | 5317 | — | 滚动公告 |
-| `[icon]` | 5325 | — | `icon="xxx"` → 追加 `ri-xxx` 类 |
-| `select[api][to]`（事件委托） | 5343 | — | 下拉联动 |
+| 选择器/组件 | 更新监听 | 说明 |
+| --- | --- | --- |
+| `ks-form`、`ks-form-item` | `ks-form`：`attr.label-width`；`ks-form-item`：`attr.label attr.extra` | 表单结构、标签、额外说明与标签宽度；必填由 `required` 属性和全局样式展示 |
+| `select[type="ks-select"], input[ks-type="select"]` | `attr.value attr.data-value attr.disabled, html` | 原生/自定义下拉增强、多选与列表同步 |
+| `input[type="ks-radio"]` 及 `ks-type="radio"` | — | 单选外观与状态 |
+| `input[type="ks-range"]` 及 `ks-type="range"` | — | range 外观与值同步 |
+| `input[type="ks-checkbox"]` 及 `ks-type="checkbox"` | — | 复选框及父级 `max` 限制 |
+| `input[type="ks-checkbox-all"]` 及 `ks-type="checkbox-all"` | — | 全选/半选与 `changeALL` |
+| `input[type="ks-switch"]` 及 `ks-type="switch"` | — | 开关及隐藏域 1/0 |
+| `input[type="ks-number"]` 及 `ks-type="number"` | `attr.value attr.min attr.max attr.step attr.disabled` | 步进按钮、长按连续调整、极值与精度 |
+| `input[type="ks-date"]` 及 `ks-type="date"` | — | 点击打开 `$.showDate` |
+| `input[type="ks-color"]` 及 `ks-type="color"` | `attr.value` | 颜色文本/输入组与 `$.colorPicker`；首次增强后通过 `data-ksa-color-bound` 保持更新命中，外部 value 同步输入框与预览且不重复绑定面板 |
+| `input[type="ks-text"]`、`input[type="ks-tel"]` 及对应 `ks-type` | — | 图标、清除、单位/输入组和 `api` 联想 |
+| `input[type="ks-password"]` 及 `ks-type="password"` | — | 密码可见性切换 |
+| `textarea[type="ks-textarea"]`、`textarea[ks-type="textarea"]` | — | 字数统计、自动增高 |
+| `input[type="ks-area"]` 及 `ks-type="area"` | — | 省市区/城镇选择与隐藏字段 |
+| `input[type="ks-pic"]` 及 `ks-type="pic"` | — | 图片预览、多图、上传、删除 |
+| `input[type="ks-file"]`、`input[type="ks-files"]` 及对应 `ks-type` | — | 单/多文件、扩展名、长度与上传进度 |
+| `ks-star` | `attr.value` | 星级 |
+| `.ks-slide` | — | 调用 `$.plugin.slide()` |
+| `table.ks-table[fixed-height]` | — | 固定表头、列宽与滚动同步 |
+| `ks-btn[submit]`、`ks-btn[reset]` | — | 提交/重置最近或指定表单 |
+| `ks-collapse` | — | 折叠面板与手风琴 |
+| `ks-price` | `attr.value attr.unit` | 金额、单位、小数和千分位 |
+| `ks-card` | `attr.label attr.size` | 标题与内容结构、label/size 增量更新 |
+| `ks-alert` | — | 警示框及关闭 |
+| `ks-avatar` | `attr.label attr.src` | 图片/文字/默认头像 |
+| `ks-page` | `attr.total attr.current` | 分页、页码与跳页 |
+| `ks`、`ks-navbar`、`ks-row` | — | H5 框架、底部导航、栅格 |
+| `ks-tab` | `html` | 选项卡结构与触摸切换；内部响应子节点变化 |
+| `ks-tag[close], ks-tag[edit]` | — | 可关闭/可编辑标签 |
+| `[title]` | — | 原生 title 转自定义提示 |
+| `ks-progress` | `attr.value` | 进度条与文字 |
+| `ks-announcement` | — | 滚动公告 |
+| `[icon]` | — | 追加 `ri-{icon}` 图标类 |
 
-> 每个组件内部都有 `if (ele._KSAUIRENDER_[selector])` 幂等保护（见 90-95），重复插入不会重复包裹。
+运行时可在控制台查看 `$.ksauiRenderTree` 的实际规则和 monitor 集合。旧文档中的“某行号对应某组件”已失效，不应再作为修改或排查入口。
 
 ---
 
@@ -78,111 +73,128 @@
 
 ### 2.1 `$.layer(option, pos, cover, showFun, closeFun, btnFun, initFun)`
 
-`ksaui.js:371-770`。所有浮层的底层实现，参数 1 可以是 HTML 字符串、jQuery 元素或配置对象。
+所有浮层的底层实现。第一参可为配置对象、HTML 字符串或 KSA/DOM 内容；后续位置、遮罩和回调参数也可写入配置。
 
-**核心配置项**（默认值见 437-461）：
+**核心配置**：
 
-| 参数 | 类型 | 默认 | 说明 |
-| --- | --- | --- | --- |
-| `el` | selector | `body` | 弹层挂载容器（`$.layerEL` 可全局覆盖） |
-| `title` | html | null | 标题栏 |
-| `content` | html/DOM | null | 内容 |
-| `class` / `type` | string | '' | 附加类名；`type` 生成 `{class}_{type}` |
-| `iframe` | url | null | iframe 地址，自动加 `ks-layer-iframe` 与 loading |
-| `ajaxUrl` / `ajaxPost` / `ajaxCall` | url/obj/fn | null | 内容异步加载 |
-| `pos` | number/selector/`'00'` | 5 | 九宫格定位（1-9），`00` 右侧滑入全屏，选择器则相对元素定位 |
-| `cover` | 0/1/2/3/object | 0 | 遮罩：无/有/点击关闭/双击关闭/自定义 |
-| `coverClass` | string | null | 遮罩附加类 |
-| `btn` | string/object | null | 底部按钮；对象形式 `{key: '文字:颜色'}` |
-| `btnFun` | function | — | 按钮回调 `(index, layerDom)`，返回 `false` 阻止关闭 |
-| `outTime` | number | 0 | 自动关闭秒数 |
-| `init` / `show` / `close` | function | — | 生命周期回调 |
-| `closeBtn` | 0/1 | 1 | 右上角关闭按钮 |
-| `backEvent` | 0/1 | 移动端 1 | 监听浏览器后退关闭 |
-| `cache` | string | null | 缓存键，复用已有 layer |
-| `height` / `maxHeight` / `width` | number/% | — | 内容区尺寸（百分比按可视区换算） |
-| `bodyOver` | bool | true | 是否给容器加 `ks-body-layer-overflow` |
-| `cancel` | bool | — | 关闭时是否为“取消”动作（按钮点击时写入） |
+| 参数 | 类型/默认 | 说明 |
+| --- | --- | --- |
+| `el` | selector，默认 `body` 或 `$.layerEL` | 挂载容器；尺寸和位置相对该容器计算 |
+| `title` | HTML | 标题栏 |
+| `content` | HTML/DOM | `.ks-layer-content` 内容；动态组件插入后由 observer 接管 |
+| `class` / `type` | 字符串 | 附加类；`type` 参与生成 `{class}_{type}` |
+| `iframe` | URL | 创建 iframe 与 loading，load 后可通过 layer DOM 的 `iframe` 属性访问子 document body，并写入 `parentlayerid` |
+| `ajaxUrl` / `ajaxPost` / `ajaxCall` | URL/数据/回调 | 首次创建时通过 `$.API` 加载内容；缓存命中不重新请求 |
+| `pos` | `1`–`9`、`'00'`、selector，默认 `5` | 九宫格；`00` 为右侧全屏；selector 表示相对触发元素自适应定位 |
+| `cover` | `0/1/2/3/object`，默认 0 | 无/遮罩/点击关闭/双击关闭；对象可设置 `top/right/bottom/left/event` 等 |
+| `coverClass` | 字符串 | 遮罩附加类 |
+| `btn` | 字符串或对象 | 字符串生成单个按钮；对象如 `{cancel:'取消', confirm:'保存:primary'}`，值支持 `文字:颜色` |
+| `btnFun(index, layerDom)` | 函数 | 按钮点击；`this` 指向当前 layer 控制器，返回 false 阻止关闭。key 为 `cancel` 时设置取消标记；按钮 DOM 可从 `layerDom` 内查询。`layerDom.close()` 可直接关闭当前层，原有 `layerDom.layer.close()` 继续可用 |
+| `outTime` | 秒，默认 0 | 大于 0 时自动关闭 |
+| `init(layerDom, id)` | 函数 | DOM 创建后、插入流程中初始化；每次实际创建只执行一次，缓存复用不重新执行 |
+| `show(layerDom, id)` | 函数 | 显示及定位后的回调；缓存 layer 再次显示也会按本次 option 调用 |
+| `close()` / `hide()` | 函数 | 关闭后的业务/隐藏通知；取消路径与非取消路径有区别，见下文 |
+| `closeBtn` | `0/1`，默认 1 | 右上角关闭按钮 |
+| `backEvent` | `0/1`，移动端默认 1 | 是否纳入 hash 后退关闭 |
+| `cache` | 唯一键 | 复用同一 layer 的 DOM 与实例 |
+| `width` | 数字、`'80%'` 等 | 内容区宽度；数字按 px，百分比相对容器宽度换算 |
+| `height` | 数字、百分比等 | 内容区固定高度；百分比扣除标题和底栏占用后换算 |
+| `maxHeight` | 数字、百分比等 | 内容区最大高度；百分比使用同一可用高度基准 |
+| `maxWidth` | 数字/字符串 | 内容区最大宽度，不做与 `width` 相同的百分比换算 |
+| `bodyOver` | bool，默认 true | 是否给容器加 `ks-body-layer-overflow`，用于锁定滚动 |
+| `position(layerDom)` | 函数 | 内置定位后的额外位置修正 |
 
-**返回对象**（587-611）：`{dom, coverDom, id, selector, option, width, height, cache, pos, resize(), close(), show()}`；同时 `layer.layerID` 可用。
+返回对象包含 `id` / `layerID`、`dom`、`coverDom`、`option`、`cache`、`width`、`height`、`pos`、`resize()`、`close()`、`show()` 等。`resize()` 重新执行定位与尺寸计算。
+
+**缓存复用**：
+
+- 相同 `cache` 键再次调用时，从 `LayerObject` 找到旧实例并复用 DOM，不重新 `createDom`、不重新执行 `init`，也不重新请求 `ajaxUrl`。
+- 缓存复用首次创建的内容、标题、底部按钮、遮罩和尺寸配置，不重新执行 `init`，也不重新请求 `ajaxUrl`。再次调用可更新定位、自动关闭、滚动锁以及 `show` / `close` / `btnFun` 等行为回调；需要更换标题、按钮、遮罩或尺寸时，应使用新的 `cache` 键。
+- 缓存关闭时只隐藏 layer 和遮罩，不删除 DOM 或 `LayerObject`；非缓存关闭在动画后移除并删除登记。
+
+**滚动与关闭**：
+
+- 多层同时打开时，容器的 `ks-body-layer-overflow` 由 `syncLayerOverflow(container)` 重新计算：仍有可见、未隐藏且 `bodyOver !== false` 的 `.ks-layer` 时保留，否则移除。关闭或缓存隐藏其中一层不会误解除其他层的锁定；缓存实例跨容器迁移时也会重新检查旧容器。
+- `R.close()` 调用 `$.layerHide(this.ID)`，不把 `option.close` 再作为第二参传入。右上角、遮罩、ESC、自动关闭和实例 `close()` 因而沿用同一套关闭流程：重复进入关闭时，已有 `ks-anim-hide` 的实例直接返回；关闭动画期间重新 `show` 会使旧收尾失效。未被重新显示打断时，直接调用 `$.layerHide(id, fun)` 传入的 `fun(Id)` 在动画结束后执行一次，并与非 `cancel` 路径的 `option.close()` 分别执行；同一业务函数不要同时传给两处。
+- 底部 `cancel` 按钮会把本次 `option.cancel` 设为 true，此路径跳过 `option.close`；`option.hide` 仍执行。
+- ESC 从后向前关闭当前可见且未在关闭动画中的最上层 `.ks-layer`，会跳过缓存隐藏的弹层；移动端可通过 `$.BackEvent` 处理后退。
 
 ```js
 var ly = $.layer({
     title: '编辑',
     content: '<p>内容</p>',
+    width: 640,
+    maxHeight: '80%',
     pos: 5,
     cover: 2,
     btn: {cancel: '取消', confirm: '保存:primary'},
     btnFun: function (index, dom) {
-        if (index === 'confirm') { /* ... */ }
+        if (index === 'confirm') {
+            // 返回 false 可保持弹窗打开，待异步完成后再关闭
+            return false;
+        }
     }
 });
 // ly.close();
 ```
 
-**层级与遮罩**：layer 使用 `id`，遮罩使用 `id - 5`（646），因此可在两者之间插入自定义元素。layer 动画类由 `pos` 映射（379-391：`ks-anim-up/right/down/left/scale`）。
-
 ### 2.2 `$.Dialog(type, ...)`
 
-`ksaui.js:774-1066`，基于 `$.layer` 的语义化对话框，按第一个参数分派：
-
-| 模式 | 调用签名 | 说明 |
+| 模式 | 签名要点 | 说明 |
 | --- | --- | --- |
-| 系统提示 | `$.Dialog('success'\|'error'\|'warning'\|'info', 标题, 内容或关闭回调, 按钮文字?)` | 内容为字符串时展示；为函数时作为关闭回调，第 4 参为按钮文字。warning/error 会追加提示时间戳，且遮罩为不可点击关闭（`cover=1`），success/info 允许点击遮罩关闭（`cover=2`）；warning 额外使用 `_warning` 遮罩样式；若已初始化 `$.player`，会播放 `warning`/`warning2` 音效（800-833） |
-| 确认框 | `$.Dialog('confirm', 标题, 内容, 确认回调, 按钮文字或按钮对象?)` | 默认按钮 `{cancel:'取消', confirm:'确认:primary'}`；回调接收 layer 对象（837-853） |
-| 输入框 | `$.Dialog('prompt', 标题, 占位文字, 默认值, 回调, 类型?)` | 类型：0=text，1=textarea，2=textarea 自动增高，3=新密码两次+旧密码（回调 `(新密码, 旧密码, layer)`）。文档注释还提到 4，但实现仅映射 0-3（865-915） |
-| 表单框 | `$.Dialog('form', 标题, 表单配置, 回调, 确认按钮文字?)` | 配置交给 `$.createForm`；`{action, confirm, field:[...]}`；`action` 存在时走 `formSubmit`，否则回调 `(formData, layer)`（917-991） |
-| 短信验证码 | `$.Dialog('smscode', 提示文字, {api, post}, 回调)` | 自动发送验证码、倒计时；回调收到 `{...接口返回, code}`（992-1052） |
-| 普通弹窗 | `$.Dialog(标题, 内容, 自动关闭秒, 按钮文字, 按钮回调, 关闭回调)` | 默认模式（1053-1063） |
-
-示例：
+| 系统提示 | `$.Dialog('success'\|'error'\|'warning'\|'info', title, contentOrClose, buttonText?)` | 第三参为字符串时作为内容；为函数时作为关闭回调，第四参可设按钮。warning/error 会附加提示时间，遮罩为不可点闭的 cover=1；success/info 为 cover=2。存在 `$.player` 时 warning/error 播放提示音 |
+| 确认 | `$.Dialog('confirm', title, content, onConfirm, buttonTextOrObject?)` | 默认 `{cancel:'取消', confirm:'确认:primary'}`；确认回调接收 layer，返回 false 阻止关闭；遮罩 cover=1、`maxWidth:'80%'` |
+| 输入 | `$.Dialog('prompt', title, placeholder, defaultValue, callback, type?)` | `0` 单行 text，`1` textarea，`2` 自动增高 textarea，`3` 新密码两次 + 旧密码；type 3 回调为 `(newPassword, oldPassword, layer)`，其他为 `(value, layer)` |
+| 表单 | `$.Dialog('form', title, formConfig, callback, confirmText?)` | `formConfig` 交给 `$.createForm`；有 `action` 时走 `formSubmit`，成功且回调未返回 false 时关闭；无 action 时回调 `(formData, layer)`，返回 false 阻止关闭 |
+| 短信验证码 | `$.Dialog('smscode', description, {api, post}, callback?)` | 初始化即请求发送接口；`$.API` 的 `result` 中需有 truthy `success` 和 `sendTime` 才进入倒计时，否则恢复按钮。确认后把输入的 `code` 加到所保存的 `result` 对象并调用 callback |
+| 普通弹窗 | `$.Dialog(title, content, outTime, buttonText, btnFun, closeFun)` | 不走上述语义模式时的默认分支 |
 
 ```js
-$.Dialog('confirm', '删除确认', '确定删除该记录吗？', function (layer) {
+$.Dialog('confirm', '删除确认', '确定删除？', function (layer) {
     $.API('/api/delete', {id: 1}, function () {
-        $.toast('删除成功', 'success');
         layer.close();
     });
-    return false; // 阻止默认关闭，等接口返回后再关
-});
-
-$.Dialog('form', '新增用户', {
-    field: [
-        {name: 'username', type: 'text', label: '用户名', required: true},
-        {name: 'role', type: 'select', label: '角色', option: {1: '管理员', 2: '普通用户'}}
-    ]
-}, function (data, layer) {
-    $.API('/api/user/save', data, function () { layer.close(); });
-    return false;
+    return false; // 先不自动关闭
 });
 ```
 
-### 2.3 轻提示 `$.toast` / `$.toastHide`
-
-`1077-1116`：
+### 2.3 Toast 轻提示与堆积模式
 
 ```js
-$.toast(msg, tps, callFun, outTime, cover)
+$.toast(msg, tps, callFun, outTime, cover, stack);
 ```
 
-- `tps`：`info`（默认）/ `success` / `error` / `warning` / `loading`；
-- `outTime` 默认 2 秒；`loading`、`warning` 强制不自动关闭；
-- `loading` 默认带遮罩（`cover=1`），且不会自动消失，需调用 `$.toastHide()` 或关闭返回的 layer；
-- 新 toast 出现前会先移除旧 toast（`$.toastHide()`）；
-- 位置固定为 `pos:2`（顶部居中）。
+- `tps`：`info`（默认）、`success`、`error`、`warning`、`loading`。
+- 普通模式默认 `outTime=2` 秒；未显式传时长时，`loading` 与 `warning` 为 0（常驻）。`loading` 还强制 `cover=1`。
+- 普通模式创建新 toast 前调用 `$.toastHide()` 清理已有提示；位置为顶部居中，`bodyOver:false`。
+- 第六参 `stack === true` 或 `stack === 'stack'` 时进入堆积模式，返回 `$.toast.stack(...)` 的实例。
+- 普通模式返回 layer 对象；堆积模式返回 `{id, dom, close()}`，不是完整 `$.layer` 返回对象。
 
-### 2.4 其他弹层 API
+```js
+$.toast('已保存', 'success');
+const item = $.toast('正在上传', 'loading');
+item.close();
 
-| API | 行号 | 说明 |
-| --- | --- | --- |
-| `$.layerHide(id, callback)` | 318 | 关闭指定 layer，执行关闭回调 |
-| `$.layerHideF()` | 304 | 在 iframe 内关闭父级 layer（配合 `parentlayerid`） |
-| `$.openWindow(option)` | 1122 | 全屏页面（`pos:'00'`），自带返回按钮与标题栏 |
-| `$.BackEvent(id, dom)` | 167 | 移动端“后退不跳页”机制：写入 hash，后退时移除对应浮层 |
-| `$.Position(centerObj, fellows)` | 288 | 浮层相对元素自适应定位（上下左右翻转） |
-| `$.showTip(obj, txt, click)` | 3097 | 自定义悬浮提示（`.ks-ftip`），自动避让窗口边缘 |
-| `$.ajaxWin(title, url)` | 1521 | 请求接口后把返回内容放入 layer |
-| `$.Viewer(layerParams, tplObj, callFunc)` | 1634 | 图片查看器：Vue 模板 + 缩放/拖拽/对比图，详见第 6 节 |
+$.toast.stack('第一条', 'success', onClose, 4);
+$.toast('第二条', 'info', null, 6, 0, true); // 第六参开启堆积
+$.toast.stack.closeAll();                    // 只关闭堆积消息
+$.toastHide();                               // 关闭普通 toast 和全部堆积消息
+```
+
+堆积模式由独立容器和记录 Map 管理，每次调用新增一条，各条独立计时；默认 2 秒后自动关闭，`loading` 默认常驻并应通过实例或 `$.toastHide()` 关闭。鼠标悬停或聚焦暂停，移出后继续；每条提供关闭按钮，显式传 0 的非 loading 消息也可点击消息体关闭。关闭时播放退出动画，其他条目平滑上移。`$.toastHide()` 会同时清理普通与堆积提示，并触发各自关闭回调。
+
+### 2.4 其他浮层 API
+
+| API | 说明 |
+| --- | --- |
+| `$.layerHide(id, callback)` | 按 layer ID 关闭/隐藏，语义见 2.1 |
+| `$.layerHideF()` | iframe 内根据 body 的 `parentlayerid` 调用父窗口 `$.layerHide` |
+| `$.openWindow(option)` | 基于 `pos:'00'` 的全屏页面，自带标题/返回结构 |
+| `$.BackEvent(id, dom)` | 移动端 hash 后退与浮层关闭登记 |
+| `$.Position(centerObj, fellows)` | 浮层相对元素定位与边界翻转辅助 |
+| `$.showTip(obj, txt, click)` | `.ks-ftip` 自定义悬浮提示 |
+| `$.ajaxWin(title, url)` | 通过 `$.API` 请求后把 `result` 放入 layer；要求响应含 `result` |
+| `$.Viewer(layerParams, tplObj, callFunc)` | Vue 2 图片查看器，见第 6 节 |
 
 ---
 
@@ -198,71 +210,63 @@ $.toast(msg, tps, callFun, outTime, cover)
 </ks-form>
 ```
 
-渲染逻辑（4000-4016）：
+`ks-form` 将数字 `label-width` 按 px 处理；`ks-form-item` 生成 label、content 和可选 extra 结构。`label`、`extra` 属性变化有对应更新逻辑，`required` 保留在 `ks-form-item` 上并由全局必填样式展示，重复渲染由规则级 WeakSet 与组件内部结构检查共同避免。
 
-- `ks-form` 读取 `label-width`（数字自动补 `px`）；
-- 每个 `ks-form-item` 被重排为 `ks-form-label` + `ks-form-content`（内部包一层）+ 可选 `ks-form-extra`；
-- `required` 属性给 label 加必填样式；
-- 处理完清空 `label/extra/required` 属性，避免重复渲染。
+`ks-form`、`ks-input-group`、`ks-page` 支持 `size="small|mini"`，尺寸通过 `--item-height`、`--item-line-height`、`--item-padding-x` 和 `--item-icon-size` 继承到内部原生 input、模拟 select、按钮、日期、颜色、密码、多行文本、地区、文件、Range、单选、复选和开关；单独设置在控件或其生成包装层上的 `size` 也使用同一组变量。默认高度为 28px，small 为 20px，mini 为 16px；无文字开关轨道通过 `min(24px, var(--item-height))` 随尺寸收敛。`ks-form-content` 设置 `min-width:0`，允许复杂输入组在窄容器内收缩文本区而不是把表单项撑出边界。输入组中的文本输入区占用剩余空间，select、按钮和状态控件保持固有宽度，相邻控件通过 1px 边框和 -1px 重叠合并分隔线。
 
-### 3.2 输入类控件
+### 3.2 输入控件
 
-所有控件都支持 `type="ks-xxx"` 或 `ks-type="xxx"`（后者用于必须保留原生 type 的场景，如 `<select type="ks-select">`）。
-
-| 控件 | 关键属性 | 行为 |
+| 控件 | 关键属性 | 行为与数据约定 |
 | --- | --- | --- |
-| `ks-text` / `ks-tel` | `icon`/`iconleft`/`iconright`、`label`、`unit`、`clear`、`api` | 包裹 `.ks-input`；`clear` 显示清除按钮；`api` 启用输入联想（300ms 防抖 → `$.API` → 浮层列表，4363-4375） |
-| `ks-password` | `style` | 眼睛图标切换明文/密文（4384-4401） |
-| `ks-number` | `min`、`max`、`step`、`placeholder` | 上下按钮；长按 250ms 后每 60ms 连续步进；带小数位与极值处理（4219-4282） |
-| `ks-textarea` | `maxlength`、`auto` | 字数统计 `n/maxlength`；`auto` 时高度随内容变化（4431-4456） |
-| `ks-date` | `format`、`icon`、`iconleft`、`iconright` | 点击整块弹出日期面板（`$.showDate`）；移动端加透明覆盖层（4284-4298） |
-| `ks-color` | `label`、`value`、`icon` | 带 `label` 时生成输入框组；否则色块 + `$.colorPicker`（4300/4403） |
-| `ks-range` | `icon`、`color` | 原生 range 外观增强（4115） |
-| `ks-area` | `province/city/area/town`（`id:名称`）、`maxlevel`、`api`、`disabled` | 隐藏域保存值，点击弹出地区选择；选择后回填四段隐藏字段（4458-4526） |
-| `ks-pic` | `name`（以 `[]` 结尾=多图）、`value`（JSON 字符串）、`api`、`delapi`、`maxlength`、`zoom*` | 预览/上传/删除；上传返回 `{List:[{aid,src}]}`（4528-4642） |
-| `ks-file` | `ext`（空格分隔）、`api`、`maxlength`、`text`、`multiple` | 文件名截断展示、扩展名提示、上传进度（4644-4713）。源码中的 `isFiles` 分支期望 `type="ks-files"`，但注册选择器只匹配 `ks-file`，该分支实际不可达；需要多选时直接加 `multiple` 属性 |
+| `ks-text` / `ks-tel` | `icon/iconleft/iconright`、`label`、`unit`、`clear`、`api` | 包裹 `.ks-input`；`clear` 提供清除；`api` 输入时以 `{keyword}` 请求，并期望业务 `result.list` 中含 `title/value` |
+| `ks-password` | 图标、样式 | 明文/密文切换 |
+| `ks-number` | `min/max/step`、精度相关属性 | 上下按钮与长按连续调整；每次数值写入各触发一次 input/change，释放按钮不会重复触发；受 min/max 限制，小数保留 step 的小数位，整数仍可保留 `08` 形式的前导零 |
+| `ks-textarea` | `maxlength`、`auto` | 字数统计与自动高度 |
+| `ks-date` | `format`、图标 | 默认格式 `Y-m-d H:i`，点击调用 `$.showDate` |
+| `ks-color` | `label`、`value`、图标 | 原生颜色输入或输入组；`$.colorPicker` 提供面板 |
+| `ks-range` | `min/max/step/value`、颜色 | 原生 range 外观与 KSA 值/事件同步 |
+| `ks-area` | 层级数据、`maxlevel`、`api`、`disabled` | 隐藏域保存选择结果；每次完成一级选择会推进层级并创建对应 `name[province|city|area|town][id|name]` 字段，快速切换时丢弃旧请求；默认地区接口为 `common/area`，请求参数含 `id`、`level` |
+| `ks-pic` | `name`、`value`、`api`、`delapi`、`maxlength`、`zoom*` | `name` 以 `[]` 结尾表示多图；初始 `value` 使用 JSON 数组字符串，历史格式常用单引号，解析时转换为双引号；上传成功回调读取业务数据中的 `List` |
+| `ks-file` / `ks-files` | `ext`、`api`、`maxlength`、`multiple` | `ks-files` 自动加 multiple；`ext` 空格分隔并转成 accept 扩展名；有 `api` 时移除原文件输入的 name，上传后用隐藏字段保存返回的 `aid` |
 
-`ks-pic` 的 `value` 必须是**单引号**的 JSON（源码 `JSON.parse(attrs.value.replace(/'/g,'"'))`，4544），格式形如：
+图片初始值示例（**示例格式**，不是后端统一协议）：
 
 ```html
-<input type="ks-pic" name="pics[]" value="[{'id':101,'src':'/a.jpg'},{'id':102,'src':'/b.jpg'}]">
+<input type="ks-pic" name="pics[]"
+       value="[{'id':101,'src':'/a.jpg'},{'id':102,'src':'/b.jpg'}]">
 ```
 
-> 源码中缩放相关属性拼写不一致（读取 `zoomhidth`/`zoomheight`，回调使用 `zoomwidth`/`zoomweight`，4614-4616），使用缩放上传时建议以实际行为为准或直接传 `zoom` 触发默认 1920×1080。
+上传接口的组件级约定：`$.upload` 仍要求 `$.API` 意义上的合法外层响应，并把 `result` 传给回调；`ks-pic` / `ks-file` 再检查该业务对象的 `List`，逐项使用 `aid`、`src`。如果上传接口返回的是其他文件对象结构，应在自己的适配接口中转换成组件所需形状，或使用上传 API 返回的实际字段自行渲染；不能假定所有上传服务都提供 `List`。
 
-图片/文件删除按钮由文档级委托处理（4716-4729）：`ks-pic-thumb > span[delapi]` → 确认框 → 调用 `delapi`。
+图片/文件删除由 `ks-pic-thumb > span[delapi]` 的文档级事件处理：确认后调用 `delapi`，并检查原始响应的 `success` 决定是否移除缩略图。
 
 ### 3.3 选择类控件
 
-| 控件 | 属性 | 行为 |
-| --- | --- | --- |
-| `select[type=ks-select]` | `open`、`value`、`data-value`、`disabled`、`deftext`、`multiple` | 默认包装为 `.ks-select` + 显示文字；带 `open` 时渲染为自定义下拉列表（`ks-list`），支持多选（4018-4099） |
-| `input[type=ks-radio]` | `text`、`icon`、`color`、`name`、`value` | 包装 `label.ks-radio`，`change` 时广播 `KSADOMchange`（4104-4113） |
-| `input[type=ks-checkbox]` | `text`、`icon`、父级 `max` | 包装 `label.ks-checkbox`；父级 `max` 限制最多选择数量（4121-4148） |
-| `input[type=ks-checkbox-all]` | `name`、`selector` | 全选/半选；通过 `selector` 或所属 form 确定作用域；派发 `changeALL`（4150-4194） |
-| `input[type=ks-switch]` | `text`（`关|开`）、`checked`、`name` | 生成隐藏 input 保存 `1/0`；`text` 用 `|` 分隔两种文案（4196-4217） |
+| 控件 | 要点 |
+| --- | --- |
+| `select[type="ks-select"]`、`input[ks-type="select"]` | 包装为显示区/下拉列表；支持 `value`、`data-value`、`disabled`、`deftext`、`open`、`multiple`；`html` 或 value/disabled 属性变化会更新 |
+| `ks-radio` | 包装 label，同步选中状态与 `KSADOMchange` |
+| `ks-checkbox` | 支持父容器 `max` 限制 |
+| `ks-checkbox-all` | 通过 `selector` 或所在表单确定范围，处理全选/半选并广播 `changeALL` |
+| `ks-switch` | 生成保存 1/0 的隐藏 input；`text="关\|开"` 以 `\|` 分隔两种文案 |
 
-**下拉联动**：`select[api][to]`（5343-5360）——选中后 POST `{value}` 到 `api`，把返回的 `[{id, value}]` 填充到 `to` 指定的 select 并触发 `change`。
+**下拉联动**：实际委托选择器是 `.ks-select > select[api]`，并要求该 select 同时有 `to` 属性。选中后向 `api` POST `{value}`，`$.API` 把 `result` 作为选项数组遍历；每项读取 `id` 作为 option value、`value` 作为显示文字，再写入 `to` 指向的 select 并触发 change。空数组会生成“暂无”选项。这里的 `id/value` 是联动接口的局部约定；`showSelect` 的其他键名兼容由 `select_html_json` / `option2json` 处理，不能套用到该联动分支。
 
-### 3.4 按钮与生成器
+### 3.4 按钮与 `$.createForm`
 
-| 组件 | 行号 | 说明 |
-| --- | --- | --- |
-| `ks-btn[submit]` | 4800 | 点击提交最近表单（或 `submit` 属性指定的表单）；表单内回车也提交 |
-| `ks-btn[reset]` | 4818 | 清空 input/textarea，select 回到首项；支持 `reset` 指定目标 |
-| `$.createForm(option)` | 3166 | 根据配置生成完整表单 HTML，支持 text/number/password/tel/color/textarea/switch/radio/checkbox/select/date/area/pic/file/hidden/纯 HTML/分组标题 |
-
-`$.createForm` 配置：
+- `ks-btn[submit]`：点击提交最近表单，也可用 `submit` 属性指定目标；表单内回车同样走提交逻辑。
+- `ks-btn[reset]`：清空 input/textarea、取消 radio/checkbox 并恢复 select 首项，同时同步 switch 隐藏域、Range 和颜色视图；可用 `reset` 指定目标，按钮初始化只绑定一次。
+- `$.createForm(option)`：根据 `field` 配置生成表单 HTML，支持 text/number/password/tel/color/textarea/switch/radio/checkbox/select/date/area/pic/file/hidden、纯 HTML 和分组标题。
 
 ```js
 $.createForm({
-    action: '/api/save',        // 可选，存在时配合 formSubmit
+    action: '/api/save',
     class: 'ks-p2',
     field: [
-        {name: 'title', type: 'text', label: '标题', required: true, placeholder: '请输入'},
+        {name: 'title', type: 'text', label: '标题', required: true},
         {name: 'type', type: 'select', label: '类型', option: {1: 'A', 2: 'B'}},
         {name: 'tags', type: 'checkbox', label: '标签', option: {a: 'A', b: 'B'}},
-        {name: 'content', type: 'textarea', label: '正文', value: '默认内容'},
+        {name: 'content', type: 'textarea', label: '正文'},
         '分组标题'
     ]
 });
@@ -270,82 +274,72 @@ $.createForm({
 
 ### 3.5 `$.plugin.formSubmit`
 
-`ksaui.js:1934-1984`，链式调用：
-
 ```js
-$('#myForm').formSubmit(function (result, raw) {
-    // 返回 false 可阻止后续默认行为（关闭 iframe layer）
+$('#myForm').formSubmit(function (result, rawResponse) {
+    // 返回 false 阻止后续自动关闭等行为
 });
 ```
 
 流程：
 
-1. 若表单带 `confirm` 属性（空值表示“确认要提交该信息吗？”）先弹确认框；
-2. 找到提交按钮并置为 loading（`btn-load` + disabled）；
-3. `formData(true)` 收集数据，附带 `FORMID`；
-4. `$.API(action + formsubmit=true, formData)`，成功后恢复按钮、触发回调；
-5. 若当前处于 iframe layer（body 有 `parentlayerid`）且成功，自动关闭父 layer。
+1. 表单 `confirm` 属性存在时先确认；空值使用默认确认文案，也可写自定义提示。
+2. 查找 submit 按钮并进入 loading/disabled 状态。
+3. `formData(true)` 收集为 `FormData`；表单有 id 时追加 `FORMID`。
+4. 通过 `$.urlAdd(action, 'formsubmit=true')` 在 query 中加入 `formsubmit=true`，再调用 `$.API` 提交。`formsubmit=true` 是给后端识别“表单提交”的标记，不改变 `$.API` 的响应 envelope 要求。
+5. 关闭 loading、恢复按钮，执行回调；回调返回 false 时停止后续默认行为。
+6. 仅当业务结果为对象、原始响应 `success` 为真且当前处于 iframe layer（body 有 `parentlayerid`）时调用 `$.layerHideF()`。HTTP/业务失败会恢复按钮；`success=false` 时不会因该分支自动关闭。
 
 ---
 
 ## 4. 展示与布局组件
 
-### 4.1 容器类
+### 4.1 容器与选项卡
 
-| 组件 | 关键属性/结构 | 说明 |
+| 组件 | 关键结构/属性 | 说明 |
 | --- | --- | --- |
-| `ks-card` | `label`、`icon`、`size`（`small`/`mini`） | 自动生成 `ks-card-title` / `ks-card-content`；`label`、`size` 变化时增量更新（4912-4954） |
-| `ks-collapse` | 父级 `accordion`；子项 `active`、`label`、`icon-right`；子结构 `ks-collapse-title` | 点击标题展开/收起，高度用 CSS transition 动画；手风琴模式联动兄弟项（4840-4879） |
-| `ks-tab` | `touch`；`ks-tab-title`（`ks-tab-title-item`）、`ks-tab-content`、`ks-tab-item[label]` | 无标题/内容容器时自动生成；`touch` 模式用 `translateX` 滑动并支持手势（5144-5237） |
-| `ks` | 子级 `ks-side`、`ks-content`、`ks-navbar`、`ks-navbar-content` | H5 主框架；含 `ks-side` 时横向排列（5086-5093） |
-| `ks-navbar` | `ks-navbar-item[key|href|active]` + `ks-navbar-content[key]` | 底部导航，切换显示对应内容区（5095-5133） |
-| `ks-row` / `ks-col` | — | 栅格；含 `ks-col` 时自动加 `flex` 属性（5136-5141） |
+| `ks-card` | `label`、`icon`、`size=small/mini` | 生成标题与内容区；label/size 走增量更新，已有内容结构不重复包裹 |
+| `ks-collapse` | 父级 `accordion`；项上 `active/label/icon-right`；`ks-collapse-title` | 展开/收起与手风琴联动 |
+| `ks-tab` | `touch`；`ks-tab-title`、`ks-tab-title-item`、`ks-tab-content`、`ks-tab-item[label]` | 自动补结构，支持触摸滑动；监听内部 `html` 变化 |
+| `ks` | `ks-side`、`ks-content`、`ks-navbar` 等 | H5 主框架，含侧栏时横向布局 |
+| `ks-navbar` | `ks-navbar-item[key/href/active]` 与 `ks-navbar-content[key]` | 底部导航切换对应内容 |
+| `ks-row` / `ks-col` | — | 含 `ks-col` 时启用 flex 栅格 |
 
-### 4.2 展示类
+### 4.2 数据展示
 
 | 组件 | 属性 | 说明 |
 | --- | --- | --- |
-| `ks-price` | `value`、`unit`、`split`、`color` | 自动拆分为 `<unit>` 与 `<small>` 小数；`split` 时整数部分千分位（4882-4909） |
-| `ks-tag` | `close`、`edit`、`color`、`icon`、`size` | `close` 显示关闭按钮，回调可返回 `false` 阻止移除；`edit` 点击变为输入框，失焦后调用 `edit` 指定的全局函数（5240-5271） |
-| `ks-alert` | `type`（success/error/info/warning）、`title`、`close` | 生成标题与关闭按钮，关闭时淡出后移除（4957-4977） |
-| `ks-avatar` | `src`、`label` | 图片 / 文字 / 默认用户图标（4980-4992） |
-| `ks-star` | `value`、`max` | 按 `max`（默认 5）生成星星，`value` 对应序号高亮（4732-4741） |
-| `ks-progress` | `value`、`showtext` | 进度条宽度与文字位置；`[showtext] i` 控制百分比文字显隐（5287-5315；样式 `ksaui.less:5725`） |
-| `ks-page` | `total`、`current`、`numbers`（默认 5）、`quick`、`disabled` | 分页器：首/上一页/页码/下一页/尾页；`quick` 显示跳页输入框；页码变化触发 `change` 事件（4995-5083） |
-| `ks-empty` | — | 空状态占位（样式组件，`table.js` 使用） |
+| `ks-price` | `value/unit/split/color` | 拆分整数/小数与单位；`split` 启用千分位，监听 value/unit |
+| `ks-tag` | `close/edit/color/icon/size` | 关闭和编辑；编辑完成后调用 `edit` 指定的全局函数 |
+| `ks-alert` | `type=success/error/info/warning`、`title`、`close` | 标题、关闭按钮与淡出移除 |
+| `ks-avatar` | `src/label` | 图片、文字或默认图标，监听 src/label |
+| `ks-star` | `value/max` | 默认 max=5，监听 value |
+| `ks-progress` | `value/showtext` | 进度宽度和百分比文字，监听 value |
+| `ks-page` | `total/current/numbers/quick/disabled` | 页码、首尾页、跳页；页码变化触发 change，外部 `current` 更新会同步页码窗口、边界按钮和 quick 输入框且不触发 change；组件不会重复写入相同 current 而形成 observer 循环 |
+| `ks-empty` | — | 空状态样式，`table.js` 也会使用 |
 
-### 4.3 数据展示与轮播
+### 4.3 表格、轮播与公告
 
-| 组件 | 属性 | 说明 |
-| --- | --- | --- |
-| `table.ks-table[fixed-height]` | `fixed-height`（数字=最大高度；无值=自适应） | 拆分表头与表体为两个容器，滚动时表头固定；自动补 `colgroup` 同步列宽，监听 resize 重算百分比（4750-4795） |
-| `.ks-slide` | `auto`（秒）、`card`、`control`、`status`、`progress`（颜色名或 1） | 轮播图，自动播放/左右按钮/指示点/进度条/触摸滑动（4744-4747 → 插件 2889） |
-| `ks-announcement` | `time`（秒） | 上下滚动公告，结构要求 `<a><b><p>...</p></b></a>`，hover 暂停（5317-5321 → 插件 3063） |
-
-### 4.4 通用增强
-
-| 选择器 | 说明 |
-| --- | --- |
-| `[icon]` | 读取 `icon` 属性，追加 `ri-{name}` 类（5325-5330）。图标名见 `module/remixicon/index.html` |
-| `[title]` | 把原生 `title` 转为 `.ks-ftip` 浮层，hover 时移除 title 防止浏览器原生提示叠加（5274-5285） |
+- `table.ks-table[fixed-height]`：拆分表头表体并生成两套 colgroup，固定高度由属性值控制。`fixed-height` 解析为大于 0 时只设置表体 `max-height`；为 0、负数或无法解析时，才按首行和容器宽度计算百分比并绑定窗口 resize，更新写入表头 colgroup，通过 `requestAnimationFrame` 合并到同一帧。表头表格同步表体内容宽度，横向滚动时表头容器跟随 `scrollLeft`，避免宽表只有表体可滚动而表头不动。只有后续某次 resize 回调执行时发现表格已移除，才跳过布局计算并解绑该实例的 resize 处理；移除表格本身不会立即自动解绑。它是静态表格增强，不等同于 Vue 数据表格 `$.table`。
+- `.ks-slide`：把元素交给 `.slide()`，支持 `auto`（秒）、`card`、`control`、`status`、`progress` 和触摸滑动。
+- `ks-announcement`：交给 `.announcement()`，`time` 为滚动间隔/时长配置；结构应为滚动容器和每条公告内容，具体 DOM 由插件初始化。
+- `[title]`：hover 时转为 `.ks-ftip` 并移除 title，避免浏览器原生提示叠加。
+- `[icon]`：根据 `icon` 属性追加 Remix Icon 类。
 
 ---
 
-## 5. 交互插件（`$.plugin.*`）
+## 5. 链式交互插件
 
-链式调用，`this` 为 `$` 集合：
+| API | 说明 |
+| --- | --- |
+| `.formSubmit(cb)` | 表单 AJAX 提交，见 3.5 |
+| `.listSelect(cb)` | 为 `ks-list` 项绑定选择逻辑，回调 `(value, text, valueData, item, event)` |
+| `.showSelect(data, cb, multiple, layerOption)` | 弹出选择列表；data 可为 JSON、数组或原生 select；内部使用 `select_html_json`、`option2json` 等转换 |
+| `.showMenu(action, options)` | `hover`/`click` 菜单；options 可为 HTML 或 `{label, event}` 配置 |
+| `.area(title, defaultData, cb, maxLevel, apiUrl)` | 地区选择；层级为 0 省、1 市、2 区县、3 城镇，回调包含当前项和数据；默认 `common/area` |
+| `.slide(options)` | 轮播实现 |
+| `.announcement(timer)` | 公告滚动实现 |
 
-| 插件 | 签名 | 说明 |
-| --- | --- | --- |
-| `formSubmit` | `.formSubmit(callback)` | 表单 AJAX 提交，见 3.5 |
-| `listSelect` | `.listSelect(callback)` | 为 `ks-list` 列表项绑定选中逻辑；回调 `(value, text, valueData, item, event)`（2056-2092） |
-| `showSelect` | `.showSelect(data, callback, multiple, layerOption)` | 弹出下拉菜单；`data` 可为 JSON、数组或原生 select 元素（2273-2365） |
-| `showMenu` | `.showMenu(action, options)` | 绑定下拉菜单，`action` 为 `hover`/`click` 等；`options` 为 HTML 或 `{label, event}` 数组（2625-2700） |
-| `area` | `.area(title, defaultData, callback, maxLevel, apiUrl)` | 地区选择，默认接口 `common/area`；回调 `{current, data}`（2725-2883） |
-| `slide` | `.slide(options)` | 轮播（2889-3053） |
-| `announcement` | `.announcement(timer)` | 滚动公告（3063-3095） |
-
-### 5.1 `showSelect` 数据格式
+`showSelect` 示例：
 
 ```js
 $('#btn').showSelect([
@@ -356,70 +350,26 @@ $('#btn').showSelect([
 }, false);
 ```
 
-源码支持的键名转换见 `select_html_json` / `option2json`（2120-2214）：`id/value`、`value/text` 等均可识别。
-
-### 5.2 `area` 数据格式
-
-```js
-$('#areaBtn').area('选择地区', {
-    0: {id: 110000, name: '北京市', upid: 0, level: 0}
-}, function (dt) {
-    if (dt.isEnd) {
-        console.log(dt.current, dt.data);
-    }
-}, 3);
-```
-
-- 层级：0 省、1 市、2 区县、3 城镇；
-- 默认接口 `common/area`，请求参数携带 `upid` 等（2703-2724 注释）。
-
-### 5.3 `slide` 属性
-
-| 属性 | 说明 |
-| --- | --- |
-| `auto="5"` | 自动播放间隔（秒），0 关闭 |
-| `card` | 卡片模式 |
-| `control` | 左右切换按钮 |
-| `status` | 指示点 |
-| `progress="primary"` | 进度条及颜色 |
-
 ---
 
 ## 6. 图片查看器 `$.Viewer`
 
-`ksaui.js:1634-1926`，基于 Vue 模板（需要 Vue 2）：
+`$.Viewer(layerParams, tplObj, callFunc)` 基于 Vue 2 模板，因此必须先加载 Vue 2。`tplObj.data` 可提供：
 
-```js
-$.Viewer({
-    title: '图片预览',
-    cover: 1,
-    pos: 5,
-    width: '90%',
-    height: '90%'
-}, {
-    data: {
-        image_src: '/a.jpg',
-        comparison_src: '/b.jpg',   // 可选，对比图
-        zoomStep: 0.02,
-        zoomMax: 10,
-        zoomMin: 0.1
-    },
-    tplCode_top: '',      // 查看器顶部自定义 HTML
-    tplCode_bottom: ''    // 底部自定义 HTML
-}, function (htmlDom, tplObj) {
-    // 初始化完成回调
-});
-```
+- `image_src`：主图；
+- `comparison_src`：可选对比图；
+- `zoomStep`、`zoomMax`、`zoomMin`：缩放参数；
+- 顶部/底部自定义模板代码。
 
-能力：滚轮缩放、拖拽平移、对比图分割线拖动、加载状态与错误提示。内部方法通过 `Object.assign(tplObj.methods, ...)` 注入（1735 起），模板字符串见 1692-1719。
+能力包括滚轮缩放、拖拽平移、对比分割线、加载状态和错误提示。初始化完成回调为 `(htmlDom, tplObj)`。它不是无 Vue 的纯 DOM 组件。
 
 ---
 
 ## 7. 使用注意事项
 
-1. **不要重复引入组件结构**：`ks-card`、`ks-form-item`、`ks-tab-item` 等会被自动包裹/重排，手写的 `ks-card-content` 若已存在则不会重复包裹（4918-4922）。
-2. **monitor 属性是“重新渲染”而非“重建”**：例如修改 `ks-page` 的 `total` 会重新计算页码，但不会清空外部事件；组件内部用 `isMonitor` 分支做增量更新。
-3. **属性写入请用 `$el.attr(...)` / `.prop(...)`**：直接 `setAttribute` 不会触发 `KSADOMchange`，部分组件不会刷新。
-4. **与 Vue 共存**：`ks-*` 标签已在 `$.tpl` 中忽略；若在 Vue 模板中直接使用原生 `<select>`，请使用 `v-ks-select` 或 `$.tpl` 自动注入。
-5. **移动端**：`$.isMobile` 会影响 layer 的后退关闭、数字输入的事件类型、日期控件覆盖层等；测试时需分别验证。
-6. **弹层层级**：需要把元素插入 layer 与遮罩之间时，使用 `layer 的 z-index - 5` 范围内的值（如 `layer.id - 3`），源码已为此预留（layer=id，cover=id-5）。
+1. **不要依赖旧渲染标记或行号**：幂等状态在每条规则的 `WeakSet rendered` 中；定位组件请用选择器与 `$.render` 注册项。
+2. **属性更新分两条链路**：直接 `setAttribute()` 可触发 observer 的 `attr.*` 组件更新，但不会主动触发 KSA 的 `KSADOMchange`，因此 `K.DOMchange` 订阅不一定执行。推荐统一用 `$el.attr()` / `.prop()` / `.val()`，详见 [01-architecture.md](./01-architecture.md#4-状态同步ksa-事件与-mutationobserver-是两条链路)。
+3. **`val` 与 `attr.value` 不同**：`K.val()` 触发 `val`，组件若监听 `attr.value`，不会仅因 `val()` 就收到该属性更新回调。
+4. **Vue 版本**：`$.Viewer`、`$.table`、`$.tpl` 使用 Vue 2 API，不要直接换成 Vue 3 运行时。
+5. **上传响应**：`List/aid/src` 是旧图片/文件控件的业务字段约定，不是 `$.API` 通用顶层协议，也不是所有上传后端都会返回。
+6. **弹层关闭**：缓存实例再次打开时重新应用最近配置；多层滚动锁定和单次关闭回调按第 2.1 节理解，不要用旧版“每层关闭都清空 body class”的行为推断现状。

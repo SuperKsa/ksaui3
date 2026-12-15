@@ -15,10 +15,9 @@
 | [01-architecture.md](./01-architecture.md) | 分层架构、脚本加载流程、声明式渲染管线、状态同步、与 Vue 的协作、样式系统 | 架构/维护者 |
 | [02-ksa-core.md](./02-ksa-core.md) | 底层驱动 `ksa.js`：`KSA` 选择器、链式 DOM API、事件系统、工具函数、`$.tpl`、`$.ajax`、模块加载器 | 所有开发者 |
 | [03-ksaui-components.md](./03-ksaui-components.md) | `ksaui.js` 组件库：弹层体系、表单控件、布局与展示组件、交互插件 | UI 开发 |
-| [04-utilities.md](./04-utilities.md) | 工具函数：日期/金额/颜色、API 协议、上传与图片、动画定时器、短信与校验 | UI 开发 |
+| [04-utilities.md](./04-utilities.md) | 工具函数：日期/金额/颜色、`$.API` 请求与响应格式、上传、图片、动画定时器、短信与校验 | UI/后端联调 |
 | [05-extensions.md](./05-extensions.md) | 扩展模块：`table.js`、`admin.js`、`player.js`、`recorder.js`、`wss.js`、`ui.js` 及第三方资源 | 业务开发 |
 | [06-example.md](./06-example.md) | Demo 页面结构、运行方式、组件用法示例、调试技巧 | 初学者 |
-| [改进计划.md](../doc/改进计划.md) | 渲染性能根因分析、优化方案、性能验收指标与全项目改进清单 | 架构/维护者 |
 
 推荐阅读路径：
 
@@ -45,9 +44,10 @@ KSAUI 是一个**无构建、无框架依赖**（Vue 为可选增强）的 UI �
 ```text
 KsaUI/
 ├── ksa.js                     # 底层驱动（mini-jQuery）：选择器/DOM/事件/AJAX/模板/工具函数
+├── ksa.module.js              # ES Module 桥接：副作用导入 ksa.js 并导出全局 KSA
 ├── ui.js                      # 桌面壳（pywebview）窗口控制，非浏览器场景使用
 ├── module/
-│   ├── ksaui.js               # 核心组件库（约 5368 行）：声明式渲染 + 弹层 + 表单 + 布局组件
+│   ├── ksaui.js               # 核心组件库：索引化声明式渲染 + 弹层 + 表单 + 布局组件
 │   ├── ksaui.less             # 样式源码（CSS 变量 + 组件样式）
 │   ├── ksaui.css              # 编译产物（由 less 编译，样式入口）
 │   ├── admin.js               # 后台多标签 iframe 框架（依赖 ksaui.css/admin.css 的布局类）
@@ -61,13 +61,15 @@ KsaUI/
 │   ├── remixicon/             # Remix Icon 全套资源（字体、样式、示例页）
 │   ├── quill/                 # 第三方富文本编辑器 Quill
 │   ├── font/                  # 阿里妈妈方圆体字体文件
-│   ├── vue.2.6.12.js          # Vue 2 旧版本（可选）
-│   └── vue_2.7.14.js          # Vue 2.7.14（Demo 使用，供 $.tpl/$.table 使用）
+│   ├── vue.2.6.12.js          # Vue 2 旧版本（可选，供 $.tpl/$.table/$.Viewer）
+│   ├── vue_2.7.14.js          # Vue 2.7.14（Demo 使用）
+│   └── vue_3.5.47.esm-browser.js # Vue 3 ESM 资源；当前 $.tpl 不是 Vue 3 适配器
 ├── example/
 │   ├── index.html             # 组件库演示页（DEMO）
 │   └── static/
 │       ├── page.css           # Demo 页面样式
 │       ├── page.js            # Demo 交互（侧栏跳转、代码预览）
+│       ├── iris-theme.css     # 可选的 Demo 主题样式
 │       └── style.js           # 占位脚本
 ├── .gitmodules                # 声明 ksaui2 子模块（gitee.com/ksaos/ksaui2）
 ├── LICENSE                    # MIT
@@ -142,7 +144,7 @@ flowchart TD
     ADMIN --> KSAUI
     ADMIN --> CSS
     PLAYER --> KSA
-    WSS --> KSA
+    WSS -.->|可选断线提示| KSA
     UI -->|桌面环境| KSA
     REC -->|独立| REC
 ```
@@ -152,8 +154,8 @@ flowchart TD
 1. `ksaui.js` 依赖全局 `KSA`（即 `window.$`），必须在 `ksa.js` 之后加载。
 2. `$.tpl()`、`$.Viewer()`、`$.table()` 依赖全局 `Vue` 2.x；页面未引入 Vue 时这些功能不可用，但组件渲染不受影响。
 3. `admin.js` 依赖 `admin.css` 约定的 DOM 结构（侧边栏、任务栏、`#content`）。
-4. `wss.js` 依赖 `$`，并在断线时调用 `$.Dialog` 弹窗（需同时加载 ksaui.js）。
-5. `recorder.js` 为独立函数，无外部依赖。
+4. `wss.js` 可独立使用 WebSocket 心跳/重连；若页面存在 `$` 与 `$.Dialog`，断线时还会显示提示，因此需要该 UI 能力时再同时加载 `ksa.js`、`ksaui.js`。
+5. `recorder.js` 为独立构造函数，无 KSA 依赖。
 
 ---
 
@@ -172,7 +174,7 @@ python -m http.server 8080
 # 然后访问 http://localhost:8080/example/index.html
 ```
 
-> Demo 头部引用了 jsDelivr 的 highlight.js；`hljs.highlightAll()` 在 `<head>` 中先于 `page.js` 执行，若需代码高亮可在预览生成后再调用一次。
+> Demo 头部引用了 jsDelivr 的 highlight.js；`hljs.highlightAll()` 在 `<head>` 中先于 `page.js` 生成预览执行，若需高亮动态生成的代码块，可在预览生成后再调用一次。Demo 还覆盖了 `$.API` 为本地进度模拟，不会发送真实请求。
 
 ### 6.2 在自己的页面中接入
 
@@ -196,8 +198,8 @@ python -m http.server 8080
 `ksa.js` 末尾的 `$.require()` 会解析自身 `module` 属性：
 
 - `.css` 结尾 → 以 `<link>` 注入到当前脚本之后；
-- 其他 → 拼接 `module/<name>.js`，通过同步 AJAX 拉取后内联执行（保证依赖顺序）；
-- `refresh` 属性存在时追加时间戳避免缓存。
+- 其他 → 拼接 `module/<name>`，通过同步 AJAX 拉取后内联执行（保证依赖顺序）；JS 名称请显式写 `.js`，无点名称当前不会可靠补扩展名；
+- 显式传入 `refresh=true` 或 `ksa.js` 带 `refresh` 属性时追加时间戳避免缓存。
 
 使用示例：
 
@@ -216,11 +218,13 @@ python -m http.server 8080
 ```
 
 ```js
-// 请求后端并处理统一响应格式
+// $.API 要求响应至少包含 result；result 内部结构由具体 action 定义。
 $.API('/api/user/save', {mobile: '13800000000'}, function (result, raw) {
-    console.log('业务数据', result);
+    console.log('业务数据', result, '完整响应', raw);
 });
 ```
+
+请求默认是 POST FormData；GET 需显式传第 7 参 `'GET'`，JSON 使用 `$.APIJSON`。完整响应字段、错误分支与业务数据示例见 [04-utilities.md](./04-utilities.md#3-后端通信-api-与其数据格式)。
 
 ---
 
@@ -237,4 +241,4 @@ $.API('/api/user/save', {mobile: '13800000000'}, function (result, raw) {
 
 - 想快速做出页面：先看 [06-example.md](./06-example.md) 的组件示例，再按需查 [03-ksaui-components.md](./03-ksaui-components.md)。
 - 想理解“为什么写个 `<ks-card>` 就能渲染”：直接看 [01-architecture.md](./01-architecture.md) 的「声明式渲染管线」。
-- 想扩展底层 API：从 [02-ksa-core.md](./02-ksa-core.md) 的 API 分类表入手，所有方法都标注了源码行号。
+- 想扩展底层 API：从 [02-ksa-core.md](./02-ksa-core.md) 的函数分类表入手；组件选择器与 `$.render` 规则见 [03-ksaui-components.md](./03-ksaui-components.md)。
