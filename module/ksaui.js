@@ -26,11 +26,13 @@
     $.deviceView = 0; //横屏竖屏 0=横屏 1=竖屏
 
 
+    // 原始 UserAgent 字符串，供 IE/Trident 等兼容环境检测使用
     const UserAgent = navigator.userAgent;
     //低版本IE给html增加 .ks-ie9
     $.IE = _getIEversion();
     $.IE > 0 && $('html').addClass('ks-ie' + $.IE + ' ks-ie');
 
+    //解析 UserAgent 中的 IE 版本，非 IE 浏览器返回 0
     function _getIEversion() {
         const ie = UserAgent.match(/msie\s([\d.]+)/i);
         const ie11 = UserAgent.match(/trident\/([\d.]+)/i);
@@ -42,6 +44,7 @@
     $.W = window.innerWidth;
     $.H = window.innerHeight;
 
+    // 小写 UA，供移动端、微信等设备类型判断复用，避免每个分支重复转换
     const agent = navigator.userAgent.toLowerCase();
     //判断是否移动端
     if (/android|ipad|iphone/.test(agent) || (/mac os/.test(agent) && $.W < $.H)) {
@@ -64,22 +67,23 @@
     });
 
     $.ksauiRenderTree = {};
-    let rebuildRenderIndex = null; //引擎启动后由 _KSArenderStart 注入
+    let rebuildRenderIndex = null; //引擎启动后由 _KSArenderStart 注入，用于重建选择器索引
 
     /**
-     * 内部DOM渲染函数
+     * 启动内部 DOM 渲染引擎：建立规则索引、注册 MutationObserver，并扫描已有 DOM。
+     * 启动后向外部注入 rebuildRenderIndex，使后续单次 $.render 仍可立即更新索引。
      * @private
      */
     function _KSArenderStart() {
-        const tagIndex = Object.create(null);  //标签索引
-        const attrIndex = Object.create(null); //属性索引
-        const htmlRules = [];                  //监听子节点变化的规则
-        const complexRules = [];               //无法按标签索引的规则
-        const pending = new Set();             //待渲染节点
-        const htmlPending = new Set();         //待通知的父级
-        let combinedSelector = '';
-        let scheduled = false;
-        let observer = null;
+        const tagIndex = Object.create(null);  //标签名到规则列表的索引，用于快速筛选新增节点
+        const attrIndex = Object.create(null); //监听属性名到规则列表的索引，同时决定 MutationObserver 的属性过滤范围
+        const htmlRules = [];                  //声明 monitorHtml 的规则，子树变化时按 closest 找最近祖先
+        const complexRules = [];               //首个片段无法按标签索引的规则，每次渲染需单独匹配
+        const pending = new Set();             //本轮及后续突变积累的待渲染根节点，Set 可合并重复入队
+        const htmlPending = new Set();         //子节点发生变化的观察目标，flush 时再映射到各规则的最近祖先
+        let combinedSelector = '';             //所有注册选择器的并集，用于判断根节点及其后代是否需要扫描
+        let scheduled = false;                 //微任务是否已排队；flush 开始时复位，执行期间的新变更可重新调度
+        let observer = null;                   //监听文档子树和注册属性的 MutationObserver 实例
 
         //取选择器首个标签名 非标签选择器返回空
         function tagOf(selector) {
@@ -99,7 +103,7 @@
             return tags;
         }
 
-        //重建索引 只在注册时执行
+        //根据当前注册树重建标签、属性、HTML 监控及复杂选择器索引；批量注册结束后只调用一次
         function buildIndex() {
             for (const k in tagIndex) delete tagIndex[k];
             for (const k in attrIndex) delete attrIndex[k];
@@ -127,6 +131,7 @@
             observer && observe();
         }
 
+        //按已注册的属性监听器启动或更新 DOM 观察
         function observe() {
             const names = Object.keys(attrIndex);
             observer.observe(document.documentElement, names.length ? {
@@ -140,11 +145,19 @@
             });
         }
 
-        //单元素首次渲染 幂等
+        function renderCall(rule, ele, arg1, arg2) {
+            try {
+                rule.callback.call(ele, ele, arg1, arg2);
+                return true;
+            } catch (e) {
+                console.error('KSAUI render error:', ele, e);
+            }
+        }
+
+        //单元素首次渲染 幂等；失败不标记成功，也不阻断同批其他组件
         function renderOne(rule, ele) {
             if (rule.rendered.has(ele)) return;
-            rule.rendered.add(ele);
-            rule.callback.call(ele, ele);
+            if (renderCall(rule, ele)) rule.rendered.add(ele);
         }
 
         //命中一个元素的所有规则
@@ -179,7 +192,7 @@
                 const rule = rules[i];
                 if (!ele.matches(rule.selector)) continue;
                 if (rule.rendered.has(ele)) {
-                    rule.callback.call(ele, ele, true, monitor);
+                    renderCall(rule, ele, true, monitor);
                 } else {
                     renderOne(rule, ele);
                 }
@@ -193,31 +206,40 @@
             schedule();
         }
 
+        //批量处理待渲染节点和待通知的 HTML 变化；本轮开始后新增的变更留在队列中等待下一轮
         function flush() {
             scheduled = false;
             const roots = Array.from(pending);
             pending.clear();
             for (let i = 0; i < roots.length; i++) {
+                //已从文档移除的节点不再渲染；规则的 WeakSet 负责避免重复初始化
                 $.isIndom(roots[i]) && renderRoot(roots[i]);
             }
 
             const targets = Array.from(htmlPending);
             htmlPending.clear();
-            const done = new Set();
+            const done = new Map(); //按“规则 -> 已通知祖先集合”去重，避免同一祖先的多条规则互相吞掉通知
             for (let i = 0; i < targets.length; i++) {
                 const target = targets[i];
                 for (let j = 0; j < htmlRules.length; j++) {
                     const rule = htmlRules[j];
                     const ele = target.closest(rule.selector);
-                    if (ele && !done.has(ele) && rule.rendered.has(ele) && $.isIndom(ele)) {
-                        done.add(ele);
-                        rule.callback.call(ele, ele, true, 'html');
+                    if (!ele || !rule.rendered.has(ele) || !$.isIndom(ele)) continue;
+                    let notified = done.get(rule);
+                    if (!notified) {
+                        notified = new Set();
+                        done.set(rule, notified);
+                    }
+                    if (!notified.has(ele)) {
+                        notified.add(ele);
+                        renderCall(rule, ele, true, 'html');
                     }
                 }
             }
             if (pending.size || htmlPending.size) schedule();
         }
 
+        //将渲染处理合并到当前任务结束后的微任务中执行
         function schedule() {
             if (scheduled) return;
             scheduled = true;
@@ -228,6 +250,7 @@
             }
         }
 
+        //把新增元素加入待渲染队列并调度批量处理
         function queueRoot(ele) {
             if (ele && ele.nodeType === 1) {
                 pending.add(ele);
@@ -235,6 +258,7 @@
             }
         }
 
+        //统一消费 DOM 突变：属性变化立即分发，节点新增进入 pending，结构变化进入 htmlPending
         observer = new MutationObserver(function (records) {
             for (let i = 0; i < records.length; i++) {
                 const record = records[i];
@@ -257,6 +281,12 @@
         renderRoot(document.documentElement); //先扫描已有节点
     }
 
+    /**
+     * 注册组件渲染规则，并可监听属性或子节点变化
+     * @param {string|object} selector 选择器，或选择器与处理函数的映射对象
+     * @param {function} func 命中元素后的渲染/更新函数
+     * @param {string|array} monitor 监听器配置，如 attr.value、html
+     */
     $.render = function (selector, func, monitor) {
         const monitorList = Array.isArray(monitor) ? monitor.slice() : [];
         if (!Array.isArray(monitor)) {
@@ -266,6 +296,7 @@
             });
         }
 
+        //校验选择器并创建一条带幂等渲染集合的规则
         function createRule(sel, callback) {
             try {
                 document.createDocumentFragment().querySelector(sel);
@@ -298,8 +329,8 @@
     /**
      * 移动端 不转页后退事件监听
      * @param {string} id 标识
-     * @param {document} showID 需要关闭的dom(jquery) 不传入表示取消id监听
-     * 后退检测到需要关闭的dom时会直接remove
+     * @param {string} showID 需要关闭的层选择器（如 '#ks-layer-1'），不传入表示取消该 id 监听
+     * 后退检测到需要关闭的层时会调用 layerHide，缓存层隐藏、非缓存层移除
      */
     $.BackEvent = function (id, showID) {
         const $this = this;
@@ -376,7 +407,7 @@
      * 本地缓存操作
      * @param Key 缓存键名
      * @param {json/string}  Val 有值=写入 ''=删除 不传值=读取
-     * @param {int} outTime 过期时间
+     * @param {int} outTime 可选过期秒数；写入时生成 Key_Expired，读取时过期则删除主值、JSON 标记和过期标记
      * @returns {string|boolean|json|any} 存入的是JSON则返回的就是一个对象
      * @constructor
      */
@@ -394,12 +425,16 @@
                 if (typeof (Val) === 'object') {
                     Val = JSON.stringify(Val);
                     localStorage.setItem(Key + '_jsjson', 1);
+                } else {
+                    localStorage.removeItem(Key + '_jsjson');
                 }
                 localStorage.setItem(Key, Val);
                 outTime = parseInt(outTime);
                 //存在缓存时间 则标记缓存时间 过期日期是当前时间戳+过期时间秒
                 if(outTime){
                     localStorage.setItem(Key+'_Expired', (timetamp+outTime));
+                } else {
+                    localStorage.removeItem(Key + '_Expired');
                 }
                 return $.Cache(Key);
             } else {//获取
@@ -413,7 +448,12 @@
                 }
                 Val = localStorage.getItem(Key);
                 if (localStorage.getItem(Key + '_jsjson') == '1') {
-                    Val = JSON.parse(Val);
+                    try {
+                        Val = JSON.parse(Val);
+                    } catch (e) {
+                        $.Cache(Key, '');
+                        return;
+                    }
                 }
                 return Val;
             }
@@ -442,7 +482,7 @@
      * 关闭当前iframe所在的父级layer
      */
     $.layerHideF = function () {
-        if (!typeof (window.parent)) {
+        if (window.parent === window) {
             return;
         }
         const id = $('body').attr('parentlayerid');
@@ -452,11 +492,48 @@
     };
 
     /**
-     * 删除弹出层
+     * 同步弹层实际父容器的滚动锁定，只有不存在可见且未显式关闭 bodyOver 的弹层时才移除
+     * @param {HTMLElement|k} container 弹层父容器
+     */
+    function syncLayerOverflow(container) {
+        if (!container) {
+            return;
+        }
+        container = container[0] || container;
+        let hasLayer = false;
+        const layers = $(container).children('.ks-layer');
+        $.loop(layers, function (layer) {
+            const style = window.getComputedStyle(layer);
+            if (!layer.getClientRects().length || style.display === 'none' || style.visibility === 'hidden') {
+                return;
+            }
+            const layerObj = LayerObject[layer.getAttribute('key')];
+            if (layerObj && layerObj.option && layerObj.option.bodyOver === false) {
+                return;
+            }
+            hasLayer = true;
+            return true;
+        });
+        if (!hasLayer) {
+            $(container).removeClass('ks-body-layer-overflow');
+        }
+    }
+
+    /**
+     * 清理缓存实例共享的自动关闭计时器，避免旧控制器在复用后重复关闭
+     * @param {object} layerObj 全局弹层实例
+     */
+    function clearLayerAutoClose(layerObj) {
+        clearTimeout(layerObj.autoCloseObj);
+        layerObj.autoCloseObj = null;
+    }
+
+    /**
+     * 关闭弹出层：缓存实例隐藏保留，非缓存实例在动画结束后移除
      * @param {number} Id 弹出层ID
+     * @param {function} Fun 本次关闭动画结束后的显式回调
      */
     $.layerHide = function (Id, Fun) {
-        $('body').removeClass('ks-body-layer-overflow');
         let o;
         if (!Id) {
             return;
@@ -465,7 +542,16 @@
         if (!o.length) {
             return;
         }
-        const option = LayerObject[Id] ? LayerObject[Id].option : {};
+        const layerObj = LayerObject[Id];
+        if (o.hasClass('ks-anim-hide')) {
+            return;
+        }
+        let hideToken = 0; //本次关闭的显示版本，动画期间重新 show 后用于中止旧的隐藏流程
+        if (layerObj) {
+            hideToken = layerObj.showToken = (layerObj.showToken || 0) + 1;
+            clearLayerAutoClose(layerObj);
+        }
+        const option = layerObj ? layerObj.option : {};
         if (Id) {
             const coverEle = o.next('[data-layer-key="' + Id + '"]');
             o.addClass('ks-anim-hide');
@@ -474,11 +560,23 @@
                 option.backEvent && $.BackEvent('KsaLayer' + Id);
             }
             setTimeout(function () {
+                if (layerObj && layerObj.showToken !== hideToken) {
+                    //关闭期间重新显示后，旧动画结束不能再执行关闭回调或隐藏实例
+                    return;
+                }
                 o.active(false);
                 Fun && Fun(Id);
-                !option.cancel && option.close && option.close();
-                option.hide && option.hide();
-                if (option.cache) {
+                const currentLayerObj = LayerObject[Id];
+                const currentOption = currentLayerObj ? currentLayerObj.option : option;
+                !currentOption.cancel && currentOption.close && currentOption.close();
+                currentOption.hide && currentOption.hide();
+                if (layerObj && layerObj.showToken !== hideToken) {
+                    //close/hide 回调中若已重新显示，则不能继续隐藏或删除新实例
+                    syncLayerOverflow(o.parent());
+                    return;
+                }
+                const container = o.parent();
+                if (currentOption.cache) {
                     coverEle.length && coverEle.hide();
                     o.hide();
                 } else {
@@ -486,9 +584,13 @@
                     o.remove();
                     delete LayerObject[Id];
                 }
+                syncLayerOverflow(container);
             }, 200);
         }
     };
+
+    // 弹层 ID -> 实例配置、DOM、控制器和缓存状态；缓存关闭后保留，非缓存销毁时删除
+    const LayerObject = {};
 
     /**
      * 创建一个弹窗（所有弹出层 底层驱动）
@@ -505,9 +607,8 @@
      * @param {func} closeFun 弹窗关闭后回调（可选，可在参数1通过json配置）
      * @param {func} btnFun 底部按钮点击回调（可选，可在参数1通过json配置）
      * @param {func} initFun 初始化后回调函数（可选，可在参数1通过json配置）
-     * @returns {k.fn.init}
+     * @returns {object} 弹层实例对象，包含 id、dom、option、close、show、resize 等
      */
-    const LayerObject = {};
     $.layer = function (option, pos, cover, showFun, closeFun, btnFun, initFun) {
 
         const EL = $(option.el || 'body');
@@ -535,7 +636,7 @@
             layer : null, //当前layer KSA对象
             obj : {},
             isCache : false,
-            autoCloseObj : null, //自动关闭 setTimeout对象
+            //初始化新弹层或恢复缓存弹层
             init : function(){
                 const _this = this;
                 if(option.cache){
@@ -549,10 +650,57 @@
                     });
                 }
                 _this.optionInit();
-                !_this.isCache && _this.createDom();
+                _this.viewOption = _this.isCache ? _this.obj.viewOption : option;
+                if (_this.isCache) {
+                    //缓存复用内容与骨架，仅更新本次行为配置和控制器
+                    const oldParent = _this.layer.parent();
+                    clearLayerAutoClose(_this.obj);
+                    _this.ID = _this.obj.id;
+                    _this.layer.layerID = _this.ID;
+                    _this.obj.option = option;
+                    _this.obj.cache = option.cache;
+                    _this.obj.pos = $.isObject(option.pos) ? 0 : option.pos;
+                    _this.obj.controller = _this;
+                    _this.obj.close = function () {
+                        _this.close();
+                    };
+                    _this.obj.show = function () {
+                        _this.show();
+                    };
+                    _this.obj.resize = function () {
+                        _this.pos();
+                    };
+                    _this.layer.layer = _this;
+                    _this.layer.close = function () { _this.close(); };
+                    _this.layer[0].layer = _this;
+                    _this.layer.attr('pos', _this.obj.pos);
+                    //清除上次定位和动画状态，随后由本次 pos 重新计算
+                    const layerStyle = _this.layer[0].style;
+                    layerStyle.removeProperty('left');
+                    layerStyle.removeProperty('top');
+                    layerStyle.removeProperty('right');
+                    layerStyle.removeProperty('bottom');
+                    layerStyle.removeProperty('margin-left');
+                    layerStyle.removeProperty('margin-top');
+                    _this.layer.removeClass('ks-anim-up ks-anim-right ks-anim-down ks-anim-left ks-anim-scale');
+                    if (!oldParent.length || oldParent[0] !== EL[0]) {
+                        //只移动已有DOM，不重建缓存内容；遮罩随弹层一起迁移
+                        $(EL).append(_this.layer);
+                        _this.obj.coverDom && _this.layer.after(_this.obj.coverDom);
+                        oldParent.length && syncLayerOverflow(oldParent);
+                    }
+                } else {
+                    _this.createDom();
+                }
 
-                _this.sizeInit();
-                this.show();
+                if (_this.isCache) {
+                    //缓存层先恢复显示再量尺寸，避免 display:none 时标题和按钮高度为 0
+                    this.show();
+                    _this.sizeInit();
+                } else {
+                    _this.sizeInit();
+                    this.show();
+                }
 
                 if (!_this.isCache && option.ajaxUrl) {
                     $.API(option.ajaxUrl, option.ajaxPost, function (d) {
@@ -672,10 +820,18 @@
                     }
                 }
                 this.layer.css(style);
+                $.isFunction(option.position) && option.position(_this.layer);
             },
+            //关闭弹层；缓存被新调用复用后，旧控制器会转交给当前控制器
             close : function(){
-                this.autoCloseObj && clearTimeout(this.autoCloseObj);
-                $.layerHide(this.ID, option.close);
+                //旧按钮或遮罩可能持有首次控制器，统一转交给缓存实例当前控制器
+                const current = this.obj && this.obj.controller;
+                if (current && current !== this) {
+                    current.close();
+                    return;
+                }
+                clearLayerAutoClose(this.obj);
+                $.layerHide(this.ID);
             },
             //创建DOM
             createDom : function(){
@@ -725,16 +881,23 @@
                     id : id,
                     selector : '#ks-layer-'+id,
                     option : option,
+                    viewOption : option,
                     width : 0,
                     height : 0,
                     cache : option.cache,
                     pos : pos,
+                    controller : this,
+                    autoCloseObj : null, //当前自动关闭计时器，缓存复用时由新旧控制器共同清理
+                    showToken : 0, //显示代际令牌；每次 show/hide 递增，防止旧延迟任务操作新实例
+                    //供外部通过实例对象重新定位
                     resize : function(){
                         _this.pos();
                     },
+                    //供外部通过实例对象关闭，转发给当前控制器
                     close : function(){
                         _this.close();
                     },
+                    //供缓存实例重新显示，转发给当前控制器
                     show : function(){
                         _this.show();
                     }
@@ -766,9 +929,12 @@
                 if (option.btn) {
                     dom.find('.ks-layer-bottom > ks-btn').click(function () {
                         const t = $(this);
-                        if (!t.disabled() && (!option.btnFun || (typeof (option.btnFun) == 'function' && option.btnFun.call(_this, t.data('btn-index'), dom) !== false))) {
-                            option.cancel = t.data('btn-index') ==='cancel';
-                            _this.close();
+                        //缓存复用后旧按钮也要使用本次 btnFun、cancel 和关闭控制器
+                        const currentOption = _this.obj.option || option;
+                        const controller = _this.obj.controller || _this;
+                        if (!t.disabled() && (!currentOption.btnFun || (typeof (currentOption.btnFun) == 'function' && currentOption.btnFun.call(controller, t.data('btn-index'), dom) !== false))) {
+                            currentOption.cancel = t.data('btn-index') ==='cancel';
+                            controller.close();
                         }
                     }).filter('ks-btn:last-child:not([color])').attr('color', 'primary');
                 }
@@ -797,60 +963,77 @@
                 }
                 //重新计算尺寸
                 dom.layer = _this;
+                dom.close = function () { _this.close(); };
                 //初始化回调
                 $.isFunction(option.init) && option.init(dom, id);
             },
+            //按最近一次配置初始化内容区尺寸，百分比尺寸基于当前可用区域换算
             sizeInit : function () {
                 const style = {};
-                //内容区最大高度处理
-                let cententMaxH = $.H;
-                if (option.title) {
-                    cententMaxH -= this.layer.children('.ks-layer-title').height(true, true);
-                }
-                if (option.btn) {
-                    cententMaxH -= this.layer.children('.ks-layer-bottom').height(true, true);
-                }
+                const viewOption = this.viewOption || option;
+                const content = this.layer.children('.ks-layer-content');
+                const contentStyle = content[0].style;
+                contentStyle.removeProperty('height');
+                contentStyle.removeProperty('max-height');
+                contentStyle.removeProperty('max-width');
+                contentStyle.removeProperty('width');
 
-                if (option.height) {
-                    style.height = option.height;
-                    //百分比值支持
+                //内容区最大高度按实际存在的标题和底栏计算
+                let cententMaxH = $.H;
+                cententMaxH -= this.layer.children('.ks-layer-title').height(true, true) || 0;
+                cententMaxH -= this.layer.children('.ks-layer-bottom').height(true, true) || 0;
+
+                if (viewOption.height) {
+                    style.height = viewOption.height;
                     if ($.strpos(style.height, '%')) {
                         style.height = cententMaxH * $.floatval(style.height) / 100;
                     }
                 }
-                if (option.maxHeight) {
-                    style['max-height'] = option.maxHeight;
-                    //百分比值支持
-                    if ($.isString(style['max-height']) && style['max-height'].indexOf('%')) {
+                if (viewOption.maxHeight) {
+                    style['max-height'] = viewOption.maxHeight;
+                    if ($.isString(style['max-height']) && style['max-height'].indexOf('%') !== -1) {
                         style['max-height'] = cententMaxH * $.floatval(style['max-height']) / 100;
                     }
                 }
-                if (option.maxWidth) {
-                    style['max-width'] = option.maxWidth;
+                if (viewOption.maxWidth) {
+                    style['max-width'] = viewOption.maxWidth;
                 }
-
-                if (option.width) {
-                    style.width = option.width;
-                    //百分比值支持
-                    if ($.isString(style.width) && style.width.indexOf('%')) {
-                        style.width = $.floatval(style.width);
-                        style.width = ELSize.W * style.width / 100;
+                if (viewOption.width) {
+                    style.width = viewOption.width;
+                    if ($.isString(style.width) && style.width.indexOf('%') !== -1) {
+                        style.width = ELSize.W * $.floatval(style.width) / 100;
                     }
                 }
-                this.layer.children('.ks-layer-content').css(style);
+                content.css(style);
             },
+            //显示弹层，并处理延迟定位、自动关闭和本次 show 回调
             show : function() {
                 const _this = this;
 
                 const pos = _this.obj.pos, id = _this.ID;
+                const showToken = (_this.obj.showToken || 0) + 1;
+                _this.obj.showToken = showToken;
+                clearLayerAutoClose(_this.obj);
 
                 if (!$.isset(option.bodyOver) || option.bodyOver) {
                     $(EL).addClass('ks-body-layer-overflow');
                 }
                 this.layer.removeClass('ks-anim-hide').show();
-                $(this.obj.coverDom).removeClass('ks-anim-fadeout').show();
+                const cover = $(this.obj.coverDom);
+                if (this.obj.viewOption && this.obj.viewOption.cover) {
+                    cover.removeClass('ks-anim-fadeout').show();
+                } else {
+                    cover.hide();
+                }
+                if (option.bodyOver === false) {
+                    //缓存复用为 bodyOver=false 时，及时清除自身旧配置留下的滚动锁
+                    syncLayerOverflow(EL);
+                }
                 //延迟show 防止回调函数中click 同步响应
                 window.setTimeout(function () {
+                    if (!LayerObject[id] || _this.obj.showToken !== showToken) {
+                        return;
+                    }
                     layerAnim[pos] && _this.layer.addClass(layerAnim[pos]);
                     _this.layer.active(true);
                     //后退事件监听
@@ -858,15 +1041,20 @@
 
 
 
-                    //N秒自动关闭
+                    //N秒自动关闭，计时器同时保存到共享实例供新旧控制器清理
                     if (option.outTime > 0) {
-                        _this.autoCloseObj = setTimeout(function () {
-                            _this.close();
+                        const autoCloseObj = setTimeout(function () {
+                            if (_this.obj.showToken === showToken) {
+                                _this.close();
+                            }
                         }, option.outTime * 1000 + 50);
+                        _this.obj.autoCloseObj = autoCloseObj;
                     }
-                    _this.pos();
-                    _this.pos();
+                    _this.pos(); //显示后先定位一次；200ms 后在内容稳定时再次定位
                     window.setTimeout(function(){
+                        if (!LayerObject[id] || _this.obj.showToken !== showToken) {
+                            return;
+                        }
                         _this.pos();
                         //show回调函数
                         $.isFunction(option.show) && option.show(_this.layer, id);
@@ -877,13 +1065,18 @@
 
 
 
-                //按ESC键处理
+                //按ESC键处理：从后向前选择当前可见的弹层，跳过缓存隐藏和正在关闭的节点
                 $(document).off('keydown.ks-layer').on('keydown.ks-layer', function (e) {
                     if (e.keyCode == 27) {
-                        //关闭浮动窗口
-                        const o = $('.ks-layer').last();
-                        if (o.length) {
-                            $.layerHide(o.attr('key'));
+                        const layers = document.querySelectorAll('.ks-layer');
+                        for (let i = layers.length - 1; i >= 0; i--) {
+                            const layer = layers[i];
+                            const style = window.getComputedStyle(layer);
+                            if (layer.classList.contains('ks-anim-hide') || !layer.getClientRects().length || style.visibility === 'hidden') {
+                                continue;
+                            }
+                            $.layerHide(layer.getAttribute('key'));
+                            break;
                         }
                     }
                 });
@@ -904,7 +1097,7 @@
      * 对话框操作 (基于layer层)
      * 参数介绍：
      * 普通        参数：    1=标题 2=内容 3=自动关闭时间 4=按钮文字 5=按钮回调函数 6=关闭回调函数
-     * 成功|失败|警告    参数：    1=success|error|warning|info 2=标题 3=提示信息 4=关闭回调函数 5=按钮文字
+     * 成功|失败|警告    参数：    1=success|error|warning|info 2=标题 3=提示内容；第3项也可传关闭回调，此时第4项为按钮文字（以分支实现为准）
      * 确认框    参数：    1=confirm 2=标题 3=内容 4=确认回调函数 5=按钮文字
      * 表单框    参数：    1=form 2=标题 3=数据 4=确认回调函数 5=按钮文字
      */
@@ -913,7 +1106,7 @@
         const op = {class : 'ks-Dialog ks-Dialog'};
         let callFun;
         switch (true) {
-            //成功|失败 参数：2=内容 3=关闭回调函数 4=按钮文字
+            //系统提示：内容可传字符串；若此处传关闭回调，则下一参数可传按钮文字
             case $.inArray(type, ['success', 'error', 'warning', 'info']):
                 const btnTxtMap = {
                     'success' : {success:'好的:green'},
@@ -928,12 +1121,17 @@
                     btn : null
                 }
 
-                if(p[2] && $.isString(p[2])){
-                    conf.msg = p[2]
-
-                }else if(p[2] && $.isFunction(p[2])){
+                if ($.isFunction(p[2])) {
                     conf.close = p[2];
                     conf.btn = p[3];
+                } else {
+                    conf.msg = p[2] == null ? '' : p[2];
+                    if ($.isFunction(p[3])) {
+                        conf.close = p[3];
+                        conf.btn = p[4];
+                    } else {
+                        conf.btn = p[3];
+                    }
                 }
                 if(!conf.msg || (type == 'warning' || type == 'error')){
                     conf.msg += '<p>本次提示时间：'+$.times(null, 'Y-m-d H:i:s')+'</p>';
@@ -1071,6 +1269,7 @@
                 op.outTime = 0;
                 op.cover = 1;
                 op.btnFun = function (a, layer) {
+                    //按是否配置 action 执行远程提交或本地确认回调
                     function callf(){
                         if(p[2].action){
                             layer.find('form').formSubmit(function(res, sdt){
@@ -1137,6 +1336,11 @@
                 }
                 op.content += '<div><ks-input-group><input type="ks-text" name="code" value="" placeholder="请输入"><ks-btn>重新发送</ks-btn></ks-input-group></div>';
                 let callData = {};
+                let smsTimer = null;
+                op.close = function () {
+                    window.clearInterval(smsTimer);
+                    smsTimer = null;
+                };
                 op.init = function(ly){
                     const btn = ly.find('.ks-layer-content ks-btn');
                     const input = ly.find('input[name=code]');
@@ -1154,9 +1358,11 @@
                                 sendTime --;
                                 btn.disabled(true).text('重新发送('+sendTime+'秒)');
                                 ly.layer.pos();
-                                const s =window.setInterval(function(){
+                                window.clearInterval(smsTimer);
+                                smsTimer = window.setInterval(function(){
                                     if(sendTime === 0 ){
-                                        window.clearInterval(s);
+                                        window.clearInterval(smsTimer);
+                                        smsTimer = null;
                                         btn.disabled(false).text('重新发送');
                                         ly.layer.pos();
                                     }else{
@@ -1211,9 +1417,14 @@
      * @param {func} callFun 窗口关闭后回调函数
      * @param {number} outTime 关闭时间(秒) 0=一直显示
      * @param {number} cover layer遮罩值
-     * @returns {k.fn.init}
+     * @param {boolean|string} stack 为 true 或 stack 时使用堆积模式
+     * @returns {object} 弹层实例或堆积消息实例
      */
-    $.toast = function (msg, tps, callFun, outTime, cover) {
+    $.toast = function (msg, tps, callFun, outTime, cover, stack) {
+        // 第六个参数显式开启堆积模式，老调用仍保持单条替换
+        if (stack === true || stack === 'stack') {
+            return $.toast.stack(msg, tps, callFun, outTime, cover);
+        }
         $.toastHide();
         outTime = outTime == null ? 2 : outTime;
         cover = cover == null ? 0 : cover;
@@ -1248,10 +1459,241 @@
         });
     };
 
+    // Toast 堆积模式：每条独立计时，新消息追加在旧消息下方
+    const toastStack = {
+        container : null,
+        records : new Map(),
+        seed : 0,
+        zIndex : 0,
+
+        //获取或创建堆积消息的外层容器
+        ensureContainer(){
+            if(this.container && document.body.contains(this.container)){
+                return this.container;
+            }
+            const container = document.createElement('div');
+            container.className = 'ks-toast-stack';
+            container.setAttribute('aria-live', 'polite');
+            container.setAttribute('aria-label', '消息提示');
+            this.zIndex = ($.ZINDEX || 9000) + 100;
+            $.ZINDEX = this.zIndex;
+            container.style.zIndex = this.zIndex;
+            document.body.appendChild(container);
+            this.container = container;
+            return container;
+        },
+
+        //关闭指定消息，播放退出动画后移除节点并回调
+        close(id){
+            const record = this.records.get(id);
+            if(!record || record.closed){
+                return;
+            }
+            record.closed = true;
+            window.clearTimeout(record.timer);
+            record.timer = null;
+            record.startedAt = 0;
+            record.item.classList.add('ks-toast-leave');
+            record.cover && record.cover.classList.add('ks-anim-fadeout');
+
+            window.setTimeout(() => {
+                // 删除前记录其他消息位置，删除后用 FLIP 动画平滑上移
+                const oldTops = new Map();
+                Array.from(this.container.children).forEach(slot => {
+                    oldTops.set(slot, slot.getBoundingClientRect().top);
+                });
+                record.slot.remove();
+                if(record.cover){
+                    record.cover.remove();
+                }
+                this.records.delete(id);
+                if(typeof record.callFun === 'function'){
+                    record.callFun();
+                }
+
+                oldTops.forEach((oldTop, slot) => {
+                    if(slot === record.slot || !slot.isConnected){
+                        return;
+                    }
+                    const delta = oldTop - slot.getBoundingClientRect().top;
+                    if(Math.abs(delta) > 1 && typeof slot.animate === 'function'){
+                        slot.animate([
+                            { transform : 'translateY(' + delta + 'px)' },
+                            { transform : 'translateY(0)' }
+                        ], {
+                            duration : 220,
+                            easing : 'cubic-bezier(.22, 1, .36, 1)'
+                        });
+                    }
+                });
+
+                if(this.records.size === 0){
+                    const emptyContainer = this.container;
+                    if(emptyContainer && !emptyContainer.children.length){
+                        emptyContainer.remove();
+                        this.container = null;
+                    }
+                }
+            }, 180);
+        },
+
+        //关闭当前全部堆积消息
+        closeAll(){
+            Array.from(this.records.keys()).forEach(id => this.close(id));
+        }
+    };
+
+    /**
+     * 以堆积模式显示一条独立 Toast 消息
+     * @param {html} msg 消息内容
+     * @param {string} tps 消息类型
+     * @param {function} callFun 关闭后的回调
+     * @param {number} outTime 自动关闭秒数，0 表示不自动关闭
+     * @param {number} cover 遮罩类型
+     * @returns {object} 包含 id、dom 和 close 的消息实例
+     */
+    $.toast.stack = function (msg, tps, callFun, outTime, cover) {
+        tps = tps || 'info';
+        const hasExplicitTime = outTime != null && outTime !== '';
+        outTime = hasExplicitTime ? outTime : 2;
+        cover = cover == null ? 0 : cover;
+        // 堆积消息默认统一自动关闭；只有 loading 默认常驻
+        if(tps === 'loading'){
+            if(!hasExplicitTime){
+                outTime = 0;
+            }
+            cover = 1;
+        }
+
+        const container = toastStack.ensureContainer();
+        const id = ++toastStack.seed;
+        const slot = document.createElement('div');
+        slot.className = 'ks-toast-stack-slot';
+        const item = document.createElement('div');
+        item.className = 'ks-layer ks-Dialog_toast ks-toast-stack-item';
+        item.setAttribute('type', tps);
+        item.setAttribute('role', 'alert');
+        item.setAttribute('tabindex', '0');
+        item.setAttribute('active', '');
+        const content = document.createElement('div');
+        content.className = 'ks-layer-content';
+        content.innerHTML = msg;
+        const closeButton = document.createElement('span');
+        closeButton.className = 'ks-layer-close ks-toast-stack-close';
+        closeButton.setAttribute('icon', 'close');
+        closeButton.setAttribute('role', 'button');
+        closeButton.setAttribute('aria-label', '关闭提示');
+        closeButton.addEventListener('click', event => {
+            event.stopPropagation();
+            instance.close();
+        });
+        item.appendChild(content);
+        item.appendChild(closeButton);
+        slot.appendChild(item);
+        container.appendChild(slot);
+
+        let coverDom = null;
+        if(cover){
+            coverDom = document.createElement('div');
+            coverDom.className = 'ks-layer-cover ks-toast-stack-cover';
+            coverDom.style.zIndex = String(toastStack.zIndex - 1);
+            coverDom.addEventListener('click', () => {
+                if(Number(cover) >= 2){
+                    instance.close();
+                }
+            });
+            document.body.appendChild(coverDom);
+        }
+
+        const record = {
+            id,
+            slot,
+            item,
+            cover : coverDom,
+            callFun,
+            duration : Math.max(0, Number(outTime) || 0) * 1000,
+            remaining : 0,
+            startedAt : 0,
+            timer : null,
+            closed : false
+        };
+        record.remaining = record.duration;
+        toastStack.records.set(id, record);
+
+        //按剩余时间启动消息自动关闭计时器
+        const startTimer = () => {
+            if(record.closed || record.duration <= 0){
+                return;
+            }
+            record.startedAt = Date.now();
+            window.clearTimeout(record.timer);
+            record.timer = window.setTimeout(() => instance.close(), record.remaining + 50);
+        };
+        //暂停自动关闭并记录剩余时间
+        const pauseTimer = () => {
+            const hovering = record.item.matches(':hover');
+            const focused = record.item.contains(document.activeElement);
+            if(record.closed || record.duration <= 0 || (!hovering && !focused) || !record.startedAt){
+                return;
+            }
+            window.clearTimeout(record.timer);
+            record.timer = null;
+            record.remaining = Math.max(0, record.remaining - (Date.now() - record.startedAt));
+            record.startedAt = 0;
+        };
+
+        item.addEventListener('mouseenter', pauseTimer);
+        item.addEventListener('mouseleave', startTimer);
+        item.addEventListener('focusin', pauseTimer);
+        item.addEventListener('focusout', startTimer);
+        item.addEventListener('keydown', event => {
+            if(event.target === closeButton){
+                return;
+            }
+            if(event.key === 'Escape' || (event.key === 'Enter' && record.duration === 0)){
+                event.preventDefault();
+                instance.close();
+            }
+        });
+        if(record.duration === 0 && tps !== 'loading'){
+            item.classList.add('ks-toast-clickable');
+            item.addEventListener('click', () => instance.close());
+        }
+
+        const instance = {
+            id,
+            dom : item,
+            //关闭当前堆积消息
+            close(){
+                toastStack.close(id);
+            }
+        };
+        startTimer();
+        return instance;
+    };
+
+    // 供外部主动清理全部堆积消息
+    $.toast.stack.closeAll = function () {
+        toastStack.closeAll();
+    };
+
+    //关闭普通及堆积模式的全部 Toast
     $.toastHide = function(){
-        //移除所有toast
-        $('.ks-layer.ks-Dialog_toast + .ks-layer-cover').remove();
-        $('.ks-layer.ks-Dialog_toast').remove();
+        // 堆积提示走统一关闭流程，避免遗留计时器与回调
+        if($.toast.stack){
+            $.toast.stack.closeAll();
+        }
+        // 普通 toast 走原 layer 关闭流程，保留关闭回调与退出动画
+        $('.ks-layer.ks-Dialog_toast:not(.ks-toast-stack-item)').each(function () {
+            const id = this.getAttribute('key');
+            if(id && LayerObject[id]){
+                LayerObject[id].close();
+            }else{
+                const cover = $(this).next('.ks-layer-cover');
+                cover.length && cover.remove();
+                this.remove();
+            }
+        });
     }
 
     /**
@@ -1362,7 +1804,7 @@
      * @returns {string}
      */
     $.rgba2hex = function(rgba){
-        // 将r、g、b、a映射到0-255的整数范围内
+        // 将 r、g、b 转换为两位十六进制颜色分量
         let hex = [
             Math.round(rgba.r).toString(16),
             Math.round(rgba.g).toString(16),
@@ -1375,7 +1817,7 @@
             }
         });
 
-        // 如果透明度小于255，将其添加到颜色代码中
+        // 如果透明度小于 1，则追加 alpha 通道
         if (rgba.a < 1) {
             // 将alpha通道映射到0-255的整数范围内
             let alpha = Math.round(rgba.a * 255).toString(16);
@@ -1386,7 +1828,7 @@
     /**
      * 颜色处理 将HEX解析为RGBA
      * @param hex
-     * @param a 透明值
+     * @param a 透明值；HEX 自带 alpha 通道时以 HEX 中的值为准
      * @returns {{a: number, r: number, b: number, g: number}}
      */
     $.hex2rgba = function (hex, a=1) {
@@ -1432,10 +1874,7 @@
 
     /**
      * 颜色处理 将RGBA颜色转换为HSB颜色
-     * @param r
-     * @param g
-     * @param b
-     * @param a
+     * @param {object} rgba 包含 r、g、b、a 的颜色对象
      * @returns {{a: number, b: number, s: number, h: number}}
      */
     $.rgba2hsb = function(rgba) {
@@ -1483,10 +1922,10 @@
      */
     $.hsb2rgba = function(hsb={}) {
         const rgba = {}; // 改为RGBA对象
-        h = Math.round(hsb.h);
-        s = Math.round(hsb.s * 255 / 100);
-        b = Math.round(hsb.b * 255 / 100);
-        a = hsb.a >= 0 ? hsb.a : 1; // 添加Alpha通道，默认为1
+        const h = Math.round(hsb.h) % 360;
+        const s = Math.round(hsb.s * 255 / 100);
+        const b = Math.round(hsb.b * 255 / 100);
+        const a = hsb.a >= 0 ? hsb.a : 1; // Retained native bug fix: do not leak HSB channels to globals.
 
         if (s == 0) {
             rgba.r = rgba.g = rgba.b = b;
@@ -1494,8 +1933,6 @@
             const t1 = b;
             const t2 = (255 - s) * b / 255;
             const t3 = (t1 - t2) * (h % 60) / 60;
-
-            if (h == 360) h = 0;
 
             if (h < 60) {
                 rgba.r = t1;
@@ -1544,11 +1981,11 @@
     /**
      * AJAX请求
      * @param {url} url 请求地址（末尾自动追加ajax=1）
-     * @param {json} postdata POST数据 json格式 不传则发起GET请求
+     * @param {json} postdata 请求数据；contentType=GET 且存在 postdata 时会按现有实现改为 POST
      * @param {func} fun 回调函数(API必须返回result字段) 参数1=result值, 参数2=原始返回
      * @param {func} errfun 请求错误时的回调函数(通讯不畅、非标准API返回等底层级错误返回)
      * @param {string} datatype 请求结果数据格式 (默认json)
-     * @param {type} isBflow 是否为数据流（上传文件）
+     * @param {boolean|function} isBflow 是否以表单数据流提交；传入函数时作为上传进度回调
      * @param {string} contentType 请求方式 GET POST JSON
      * @returns {Boolean}
      */
@@ -1565,6 +2002,7 @@
             url : url,
             dataType : datatype,
             data : postdata,
+            //请求成功：按 API 协议处理 KSAUI 指令、消息确认、跳转及业务回调
             success : function (s) {
                 if (s && typeof (s) == 'object') {
                     //成功回调函数 只在API返回result字段时回调
@@ -1616,14 +2054,14 @@
 
                 } else {
                     $.toast('ajax远端系统错误', 'error');
+                    errfun(s, 'error', this.statusText);
                 }
             },
-            error : function (s) {
-                console.log('%cKSAUI-AJAX-ERROR (Code:' + s.status + ')', 'background:#f00; color:#fff', 'URL:' + url);//debug
+            //请求失败：提示远端错误、记录状态码并交给调用方错误回调
+            error : function (data, status) {
+                console.log('%cKSAUI-AJAX-ERROR (Code:' + (this.status || status) + ')', 'background:#f00; color:#fff', 'URL:' + url);//debug
                 $.toast('ajax远端系统错误', 'error');
-                if (typeof (errfun) === 'function') {
-                    errfun(s);
-                }
+                errfun(data, status, this.statusText);
             }
         };
         if (isBflow) {
@@ -1716,7 +2154,7 @@
      * @author cr180<cr180@cr180.com>
      * @param url post地址
      * @param postData object post数据
-     * @param callFun 请求成功回调地址
+     * @param callFun 请求成功回调函数
      * @param progressFunc 进度回调
      * @param errFunc 错误回调
      * @constructor
@@ -1728,9 +2166,10 @@
         }, errFunc, 'json', progressFunc ? progressFunc : 1);
     }
     /**
-     * 图片加载回调器 图片加载成功后回调函数
+     * 图片加载回调器，加载成功返回图片对象，失败返回 null
      * @author cr180<cr180@cr180.com>
      * @param src 图片地址
+     * @param {function} callFunc 加载完成回调，失败时参数为 null
      * @constructor
      */
     $.ImageLoadCall = function (src, callFunc) {
@@ -1786,9 +2225,10 @@
             viewer : null, //查看器整体
             imgArea : null, //图片显示区域
         };
+        //把查看器的缩放、位移和对比图状态同步到 DOM
         function _updateDom() {
             DomObj.viewer.css('transform', `translate(${tplData.translateX}px, ${tplData.translateY}px) scale(${tplData.scale})`);
-            DomObj.viewer.find('.ks-viewer-comparison-btn').css('transform', `translateX(${tplData.comparison_translateX}px`);
+            DomObj.viewer.find('.ks-viewer-comparison-btn').css('transform', `translateX(${tplData.comparison_translateX}px)`);
             DomObj.viewer.find('.ks-viewer-comparison-dom').css('width', tplData.comparison_translateX_ratio+'%');
             DomObj.imgArea.find('img').width(tplData.image_width).height(tplData.image_height);
         }
@@ -1841,7 +2281,7 @@
                                 <div class="ks-viewer-comparison-dom">
                                     <img :src="comparison_src" draggable="false">
                                 </div>
-                                <div class="ks-viewer-comparison-btn" @mousedown="comparisonMouseDown"></div>
+                                <div class="ks-viewer-comparison-btn" @mousedown.stop="comparisonMouseDown"></div>
                             </template>
                         </div>
                     </div>
@@ -1872,8 +2312,10 @@
             }
         });
         Object.assign(tplObj.methods, {
+            //加载主图并按可视区域计算初始尺寸
             init_image_src(){
                     const data = tplData;
+                    const generation = ++imageGeneration;
                     if(!data.image_src){
                         return;
                     }
@@ -1883,6 +2325,7 @@
                     data.imageExist = false;
                     //用图片加载器尝试加载图片
                     $.ImageLoadCall(data.image_src, function (imageObj) {
+                        if (generation !== imageGeneration) return;
                         if(!imageObj){
                             data.showMsg = '图片加载失败';
                             data.showMsgError = true;
@@ -1914,14 +2357,17 @@
                             // data.showMsgError = true;
                         }
                         setTimeout(function(){
+                            if (generation !== imageGeneration) return;
                             _updateDom();
                             data.isLoading = false;
                         }, 1);
                         // debug(12745313, imageObj.width, imageObj.height, 'data', data.image_width, data.image_height, data.ViewWidth, data.ViewHeight);
                     });
                 },
+                //加载对比图并更新加载状态
                 init_comparison_src(){
                     const data = tplData;
+                    const generation = ++comparisonGeneration;
                     if(!data.comparison_src){
                         return;
                     }
@@ -1931,6 +2377,7 @@
                     data.showMsg = '对比图加载中...';
                     data.showMsgError = false;
                     $.ImageLoadCall(data.comparison_src, function (imageObj) {
+                        if (generation !== comparisonGeneration) return;
                         if(!imageObj){
                             data.showMsg = '对比图片加载失败';
                             data.showMsgError = true;
@@ -1941,12 +2388,14 @@
                         }
 
                         setTimeout(function(){
+                            if (generation !== comparisonGeneration) return;
                             _updateDom();
                             data.isLoading = false;
                             data.isLoading_comparison = false;
                         }, 1);
                     });
                 },
+                //记录图片拖动起点与初始位移
                 viewerMouseDown(e){
                     const self = this;
                     const data = tplData;
@@ -1960,6 +2409,7 @@
 
 
                 },
+                //按滚轮方向缩放图片并修正平移位置
                 viewerMouseWheel(e){
                     const self = this;
                     const data = tplData;
@@ -1992,6 +2442,7 @@
 
                     _updateDom();
                 },
+                //开始拖动对比图分割条
                 comparisonMouseDown(e){
                     const self = this;
                     const data = tplData;
@@ -2038,6 +2489,10 @@
         const _layerTplObj = $.tpl(tplObj);
 
 
+        const userShow = layerParams.show;
+        const userClose = layerParams.close;
+        let imageGeneration = 0;
+        let comparisonGeneration = 0;
         layerParams = Object.assign({
             title : '查看图片',
             class : 'ks-viewer',
@@ -2046,6 +2501,12 @@
             width : '95%',
             height : '95%',
         }, layerParams);
+        layerParams.close = function () {
+            imageGeneration++;
+            comparisonGeneration++;
+            $(document).off('mousemove.ks_viewer mouseup.ks_viewer');
+            userClose && userClose.apply(this, arguments);
+        };
         layerParams.show =  function (htmlDom) {
             const layerContentDom = htmlDom.find('.ks-layer-content');
             tplData.ViewWidth = layerContentDom.width();
@@ -2060,6 +2521,7 @@
             _layerTplObj.init_comparison_src();
 
             callFunc && callFunc(htmlDom, _layerTplObj);
+            userShow && userShow.apply(this, arguments);
         }
         const layerObj = $.layer(layerParams);
     }
@@ -2080,18 +2542,30 @@
             confirmTxt = '确认要提交该信息吗？';
         }
 
+        //执行表单提交、按钮状态切换及结果回调
         const _submit = function(){
                 const btn = obj.find('button[type=submit], input[type=submit], ks-btn[submit]');
                 const btnTxt = btn.html();
+                if (obj.data('ksa-submitting')) return false;
+                obj.data('ksa-submitting', true);
                 btn.addClass('btn-load').disabled(true).text(btnTxt);
                 const formData = obj.formData(true);
                 if (obj.attr('id')) {
                     formData.append('FORMID', obj.attr('id'));
                 }
-                loadingLayerObj = $.toast('loading');
-                $.API($.urlAdd(obj.attr('action'), 'formsubmit=true'), formData, function (dt, sdt) {
+                const loadingLayerObj = $.toast('loading');
+                let finished = false;
+                const finish = function () {
+                    if(finished){
+                        return;
+                    }
+                    finished = true;
                     loadingLayerObj.close();
+                    obj.removeData('ksa-submitting');
                     btn.removeClass('btn-load').disabled(false).html(btnTxt);
+                };
+                $.API($.urlAdd(obj.attr('action'), 'formsubmit=true'), formData, function (dt, sdt) {
+                    finish();
                     //如果回调函数返回false则直接跳出
                     if (callFun && callFun.apply(obj[0], arguments) === false) {
                         return false;
@@ -2099,12 +2573,8 @@
                     //如果当前是一个iframeLayer 则关闭当前layer
                     if($.isObject(dt) && sdt.success && $('body').attr('parentlayerid')){
                         $.layerHideF();
-                        loadingLayerObj.close();
                     }
-                }, function () {
-                    loadingLayerObj.close();
-                    btn.removeClass('btn-load').disabled(false).html(btnTxt);
-                }, 'json', 1);
+                }, finish, 'json', 1);
                 /*
                 //30秒后解除提交按钮限制
                 setTimeout(function () {
@@ -2137,20 +2607,21 @@
         if(files instanceof Blob) {
             formData.append(name, files);
         }else{
-            files = files.files;
+            files = files.files || files;
+            if (!files || !files.length) return;
             if (files.length > 1 && name.indexOf('[]') === -1) {
                 name += '[]';
             }
             $.loop(files, function (val) {
-                if (val.size && val.type) {
-                    formData.append(name, val);
+                if (val instanceof Blob) {
+                    formData.append(name, val, val.name);
                 }
             });
         }
 
 
         this.API(url, formData, function (data) {
-            callFun(data);
+            callFun && callFun(data);
         }, errFunc, 'json', progressFunc ? progressFunc : 1);
     };
 
@@ -2219,7 +2690,7 @@
             const txtM = {};
             $this.find('ks-list-item[selected]').each(function (_, l) {
                 l = $(l);
-                txtM[l.attr('value')] = T.attr('_text') || T.attr('text') || T.text();
+                txtM[l.attr('value')] = l.attr('_text') || l.attr('text') || l.text();
             });
             //值回调
             $.isFunction(callFun) && callFun(T.attr('value'), (T.attr('_text') || T.attr('text') || T.text()), txtM, T, e);
@@ -2251,6 +2722,7 @@
             data = option2json(select);
         }
 
+        //判断选项值是否等于当前默认值或位于默认值集合中
         function _isSelected(v) {
             return (($.isArray(defvalue) && $.inArray(v, defvalue)) || ($.isObjectPlain(defvalue) && $.isset(defvalue[v])) || v === defvalue);
         }
@@ -2351,6 +2823,7 @@
         return '<ks-list class="ks-list-select" ' + (multiple ? ' multiple="multiple"' : '') + '>' + h + '</ks-list>';
     };
 
+    //递归读取 select/optgroup 的属性、选项文本和选中状态并转为 JSON
     function select_html_json(select, defValue, Nums) {
         Nums = Nums || 0;
         select = $(select);
@@ -2407,7 +2880,7 @@
      {key:value, key2:value2, ...}
 
      * @param {func} callFun 每项点击后的回调函数 1=值 2=text 3=多选值列表
-     * @param {boolean} multiple 是否多选(data=select时根据元素属性自动判断)
+     * @param {boolean} multiple 是否多选；data 为 select 配置时改由 data.multiple 决定，普通选项使用该参数
      * @param {json} layerOption layer配置参数
      */
     $.plugin.showSelect = function (data, callFun, multiple, layerOption) {
@@ -2418,9 +2891,20 @@
         }
 
         let layerID = btn.data('layer-id');
+        let outsidePointerHandler = null;
+        const outsideEventTypes = ['pointerdown', 'click'];
 
+        //关闭选择弹层并清理外部点击监听和按钮激活状态
         function _close() {
-            layerID && $.layerHide(layerID);
+            if(outsidePointerHandler){
+                outsideEventTypes.forEach(type => document.removeEventListener(type, outsidePointerHandler, true));
+                outsidePointerHandler = null;
+            }
+            const currentLayerID = layerID;
+            layerID = null;
+            if(currentLayerID && document.getElementById('ks-layer-' + currentLayerID)){
+                $.layerHide(currentLayerID);
+            }
             btn.removeData('layer-id').active(false);
         }
 
@@ -2429,8 +2913,6 @@
             _close();
             return;
         }
-        multiple = data.multiple;
-
         if (isBtnInput && !data.option) {
             data = {
                 value : [btn.val()],
@@ -2441,14 +2923,16 @@
             data = {option : data};
         }
         data.value = data.value && !$.isArray(data.value) ? [data.value] : data.value;
+        multiple = data.multiple != null ? data.multiple : multiple;
         layerOption = layerOption || {};
         layerOption = $.arrayMerge({
             title : data.label ? (data.title || data.label) : false, //弹窗标题
             pos : $.isMobile ? '8' : btn,
             cover : $.isMobile ? 2 : 0,
-            content : select_json_html(data, data.value, data.multiple),
+            content : select_json_html(data, data.value, multiple),
             closeBtn : 0,
             bodyOver : false, //body不需要裁切
+            //记录选择层 ID，并初始化选项列表、定位和选择事件
             init : function (layer) {
                 if (!layer.layerID) {
                     return;
@@ -2482,22 +2966,32 @@
                     }
                 });
             },
+            //弹层显示后记录 ID，并在桌面端捕获外部指针事件以实现点击外侧关闭
             show : function (layer) {
                 layerID = layer.layerID;
-                if(!$.isMobile){
-                    //监听点击事件 自动关闭
-                    $(document).on('click.KSAUI-select', function (e) {
-                        //debug('关闭select', !$.inArray(e.target, [btn[0], layer[0]]), e);
-                        if (!$.inArray(e.target, [btn[0], layer[0]])) {
-                            $(document).off('click.KSAUI-select');
-                            _close();
+                if(!$.isMobile && !outsidePointerHandler){
+                    // Retained native fix: capture composed path so stopPropagation cannot prevent outside-close.
+                    outsidePointerHandler = function (event) {
+                        const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
+                        const layerDom = layer && layer[0];
+                        if(path.indexOf(btn[0]) !== -1 || (layerDom && path.indexOf(layerDom) !== -1)){
+                            return;
                         }
-                    });
+                        _close();
+                    };
+                    outsideEventTypes.forEach(type => document.addEventListener(type, outsidePointerHandler, true));
                 }
             },
             hide : _close
         }, layerOption, {class : 'ks-layer-select'});
-        $('.ks-layer-select').remove();
+        $('.ks-layer-select').each(function () {
+            const id = this.getAttribute('key');
+            if (id && LayerObject[id]) {
+                LayerObject[id].close();
+            } else {
+                this.remove();
+            }
+        });
         const Lay = $.layer(layerOption);
         layerID = Lay.id;
         return Lay;
@@ -2506,7 +3000,7 @@
     /**
      * 弹出一个日期输入框
      * @param target 触发表单
-     * @param format 日期格式 必须为：YmdHis 区分大小写随意组合顺序
+     * @param format 日期格式，仅替换每种占位符首次出现的位置，支持 Y/m/d/H/i/s 和自定义分隔符，默认 Y-m-d H:i
      * @param callFun 回调函数
      */
     $.showDate = function (target, format, callFun) {
@@ -2535,11 +3029,12 @@
               isHi = format.indexOf('H') != -1 && format.indexOf('i') != -1,
               isHis = isHi && format.indexOf('s') != -1;
 
+        //生成指定月份的日历日期网格及年月日信息
         function monthHtml(str) {
             str = str && !ismd ? defYmd + ' ' + str : str;
-            const dt = $this.times(str);
+            let dt = $this.times(str);
             if (!dt.Y || !dt.m) {
-                return;
+                dt = $this.times();
             }
             //上个月
             let Html = '',
@@ -2617,6 +3112,7 @@
             content : H,
             closeBtn : 0,
             bodyOver : false,
+            //日期层显示后绑定日历操作、输入框联动、文档外部点击及滚动重定位
             show : function (layer) {
                 target.data('layer-id', layer.layerID);
                 //将dom pop对象转为子级日历
@@ -2631,7 +3127,7 @@
                     layer.find('.ks-calendar').css('width','100%');
                 }
 
-                //获取当前日历生成的时间并写入到触发对象中
+                //获取当前日历时间，按格式写入触发对象并回调
                 function sput() {
                     let v = defYmd;
                     if (format.indexOf('m') != -1) {
@@ -2657,7 +3153,7 @@
                     return v;
                 }
 
-                //日 点击事件
+                //为日期网格绑定选择日期和关闭弹层事件
                 function ulevent() {
                     dom.find('.' + cl.c + ' i').click(function () {
                         $(this).addClass('a').siblings().removeClass('a');//当前高亮
@@ -2736,6 +3232,7 @@
                     }
                 });
             },
+            //日期层关闭后清理触发元素上的层 ID
             close : function () {
                 target.removeData('layer-id');
 
@@ -2768,6 +3265,7 @@
     $.plugin.showMenu = function (action, options) {
         const btns = this;
 
+        //创建并显示菜单弹层，同时绑定触发按钮的激活状态
         function _funShow() {
             if (btns.active()) {
                 return;
@@ -2779,6 +3277,7 @@
                 content : content,
                 closeBtn : 0,
                 bodyOver : false, //body不需要裁切
+                //初始化菜单样式及 hover 触发时的延迟关闭逻辑
                 init : function (layer) {
                     layer.addClass('ks-layer-showmenu');
                     //监听点击事件 自动关闭
@@ -2793,6 +3292,7 @@
                         });
                     }
                 },
+                //菜单显示后按 click/hover 模式绑定外部点击关闭与延迟隐藏逻辑
                 show : function (layer) {
                     if (action !== 'hover') {
                         //监听点击事件 自动关闭
@@ -2804,6 +3304,7 @@
                         });
                     }
                 },
+                //菜单关闭后复位触发按钮的激活状态
                 close : function () {
                     btns.active(false);
                 }
@@ -2862,8 +3363,8 @@
      *              ...
      *          }
      *      }
-     * @param {int} maxLevel 最大层级 - 参考level解释
-     * @param {url} apiUrl API接口地址 - 默认common/area，每组地区数据返回格式参考defDt介绍
+     * @param {int} maxLevel 需要选择的地区层数：1=仅省，2=省市，3=省市区，4=省市区乡镇；默认 4，不是 level 最大下标
+     * @param {url} apiUrl API接口地址 - 默认 common/area，请求参数为 {id: 上级地区ID, level: 当前层级 0-3}，返回该层级的地区列表
      */
     $.plugin.area = function (tit, defDt, callFun, maxLevel, apiUrl) {
         const btn = $(this[0]);
@@ -2883,7 +3384,8 @@
 
         let Dom;
 
-        function _close(layerID) {
+        //关闭地区弹层并清理按钮状态
+        function _close() {
             $.layerHide(layerID);
             btn.removeData('layer-id').active(false);
         }
@@ -2906,10 +3408,15 @@
         }
 
 
+        let requestSequence = 0;
         //从API获取数据
         function g(upID, currID) {
             upID = upID ? upID : '';
-            $.API(_APIurl, {id : upID, level : level}, function (data) {
+            const requestLevel = level;
+            const requestID = ++requestSequence;
+            $.API(_APIurl, {id : upID, level : requestLevel}, function (data) {
+                //快速切换层级后丢弃旧响应，避免列表与当前面包屑错位
+                if (requestID !== requestSequence) return;
                 let H = '';
                 $.loop(data, function (val) {
                     H += $.tag('ks-list-item', {
@@ -2951,9 +3458,9 @@
                             $.layerHide(layerID);
                             btn.removeData('layer-id').active(true);
                             __callDt(id, 1);
-                        } else if (level < maxLevel) {
-                            g(id);
+                        } else if (level < maxLevel - 1) {
                             level++;
+                            g(id);
                             __callDt(id);
                         }
                     });
@@ -2971,6 +3478,7 @@
             content : '<div class="ks-area-layer-btn"><p><span class="ks-text-gray">' + Ts[0] + '</span></p><p></p><p></p><p></p></div><div class="ks-area-layer-c">请稍后...</div>',
             closeBtn : false,
             bodyOver : false,
+            //保存地区层实例，并恢复默认地区、加载地区列表
             init : function (layer, id) {
                 Dom = layer;
                 layerID = id;
@@ -2981,7 +3489,8 @@
                     return false;
                 });
 
-                //默认数据处理
+                //每次打开从第一级开始；有默认数据时再恢复到默认层级
+                level = 0;
                 if (defDt) {
                     const p = layer.find('.ks-area-layer-btn p');
                     let defEnd = {};
@@ -3012,6 +3521,7 @@
                     __callDt(t.attr('val'));
                 });
             },
+            //地区层显示后监听外部点击，选择完成或点击外侧时关闭并清理状态
             show : function (layer) {
                 //监听点击事件 自动关闭
                 $(document).on('click.KSAUI-area', function (e) {
@@ -3025,16 +3535,18 @@
         });
     };
     /**
-     * 幻灯轮播
-     * @param options
-     * @returns {$.plugin}
+     * 幻灯轮播；每个元素只初始化一次，首末页之间不生成克隆循环页
+     * @param {Object} options auto=自动播放间隔秒数，空值默认 5，0 关闭；card/control/status 为对应展示开关
+     * @returns {$.plugin} 当前实例集合
      */
     $.plugin.slide = function (options) {
+        options = options || {};
         options = {
             auto : $.isset(options.auto) ? $.floatval(options.auto === '' ? 5 : options.auto) : 5,
             card : $.isset(options.card),
             control : $.isset(options.control),
             status : $.isset(options.status),
+            progress : options.progress
         };
         options.auto = options.auto ? ($.floatval(options.auto) * 1000) : 0;
         this.map(function (ele) {
@@ -3046,6 +3558,7 @@
 
         });
 
+        //初始化单个轮播容器的布局、切换、触摸与自动播放逻辑
         function _Run(ele) {
             ele = $(ele);
             //ele.children('.ks-slide-c').height(ele.height(true));
@@ -3058,6 +3571,7 @@
                 MX : 0,
                 num : 0,
                 playIndex : 0, //当前播放索引值
+                //构建轮播结构、控制按钮、状态条及触摸事件
                 init : function () {
                     const ths = this;
 
@@ -3152,6 +3666,7 @@
                     }, 'X');
 
                 },
+                //把轮播轨道平移到指定索引位置
                 move : function (i) {
                     const mX = 0-(this.item.eq(i).data('width') * i);
                     this.itemC.css({
@@ -3159,6 +3674,7 @@
                     }).attr('index' , i);
                     this.MX = mX;
                 },
+                //切换上一张、下一张或指定页，并安排自动播放
                 play : function (tp, index) {
                     const ths = this;
                     if ($.isset(index)) {
@@ -3215,6 +3731,7 @@
             let S;
             let runY = 0; //已经运行的高度
             let N = 0;
+            //启动公告定时向上滚动
             function _run(){
                 S = window.setInterval(function(){
 
@@ -3363,6 +3880,7 @@
                         //多选框
                     } else if (value.type == 'checkbox') { //checkbox 字段名会自动追加[]
                         (function () {
+                            //递归生成复选框分组及选项 HTML
                             function check_x(checklist) {
                                 let ch = '';
                                 $.loop(checklist, function (v, k) {
@@ -3417,13 +3935,15 @@
                         //地区选择
                     } else if (value.type == 'area') {
                         const areaVal = value.value || {};
-                        H += $.tag('ks-area', {
+                        H += $.tag('input', {
+                            'type' : 'ks-area',
+                            'name' : value.name,
                             'province' : areaVal.province,
                             'city' : areaVal.city,
                             'area' : areaVal.area,
                             'town' : areaVal.town,
                             'maxlevel' : areaVal.maxlevel || 4
-                        }, '请选择');
+                        }, '', 1);
                         if ($.isset(areaVal.address)) {
                             H += '<input type="text" name="address"  value="' + areaVal.address + '" placeholder="请输入街道地址" class="ks-input ks-mt1">';
                         }
@@ -3449,6 +3969,13 @@
         return H;
     };
 
+    /**
+     * 读取图片文件并按最大宽高进行等比压缩
+     * @param {HTMLInputElement} file 包含待处理文件的文件输入框
+     * @param {number} maxWidth 最大宽度
+     * @param {number} maxHeight 最大高度
+     * @param {function} callFun 压缩完成后的 File 回调
+     */
     $.imgZoom = function(file, maxWidth, maxHeight, callFun){
         file = file.files[0];
         const reader = new FileReader();
@@ -3491,13 +4018,9 @@
     /**
      * 元素拖拽
      * 同一个父级下所有一级子元素拖拽
-     * 父元素回调事件：
-     *      开始=dragStart
-     *      确认=dragEnter
-     *      离开=dragLeave
-     *      结束=dragEnd
-     *      所有回调事件请读取event._KSA_Drop_Arg_属性，得到开始和结束的元素
-     * @param dom 父元素选择器
+     * 父元素事件：dragStart=开始拖动；dragEnter=拖过新的有效目标；dragLeave=切换目标并离开旧目标；dragEnd=拖动结束。
+     * 拖拽参数写入原生事件的 _KSA_Drop_Arg_，格式为 {start, end}；通过 dom.trigger 发出的组件事件不透传该原生事件对象。
+     * @param {String|HTMLElement|$} dom 父元素，仅其直接子元素参与排序
      */
     $.Drop = function(dom){
         dom = $(dom);
@@ -3521,9 +4044,11 @@
                 e._KSA_Drop_Arg_ = {start:this.Ele_start, end:null};
                 dom.trigger('dragStart');
             },
+            //拖动过程事件入口，目前保留供扩展
             drag(e, ele, parent){
                 //console.log('handleDrag', e)
             },
+            //结束拖动，清理样式并在发生位置交换时触发 dragEnd
             dragend(e, ele, parent){
                 debug && console.log('拖拽结束', e, this)
                 this.Ele_start && $(this.Ele_start).removeClass('_drag');
@@ -3537,6 +4062,7 @@
                 this.Ele_In = null;
                 this.Ele_Parent = null;
             },
+            //放置事件入口，目前保留供扩展
             drop(e, ele, parent){
                 debug && console.log('handleDrop', e.target);
             },
@@ -3598,7 +4124,7 @@
                 e._KSA_Drop_Arg_ = {start:this.Ele_start, end:this.Ele_In};
                 dom.trigger('dragEnter');
             },
-            //拖拽 离开目标
+            //拖拽离开目标的事件入口，当前未增加额外处理
             dragleave(e, ele, parent){
                 if(!this.Ele_In){
                     return;
@@ -3617,7 +4143,7 @@
      * @param {number} targetValue - 目标数值
      * @param {number} animationDuration - 动画持续时间（毫秒）
      * @param {number} animationSteps - 动画步数
-     * @param {function} callFunc - 回调函数，在每个动画步骤更新时调用
+     * @param {function} callFunc - 每步收到当前数值，动画结束时收到 'end'
      */
     $.animateNumber = function(currentValue = 0, targetValue = 0, animationDuration = 1000, animationSteps = 60, callFunc) {
       // 计算每个步骤的增量
@@ -3688,338 +4214,498 @@
         bar.attr('animate_progress_id', autoID);
     }
     /**
-     * 颜色选择器
-     * @param opt
+     * 为颜色输入框绑定颜色选择面板
+     * @param {HTMLElement|k} domEle 颜色触发输入框
+     * @param {function} changeFunc 颜色变化后的回调
      */
+    let activeColorPicker = null; //当前打开的颜色面板实例；用于关闭旧面板、处理外部点击和 ESC
     $.colorPicker = function(domEle, changeFunc) {
+        const STORAGE_KEY = 'ksaui-color-history'; //localStorage 中保存最近颜色的键名
+        const HISTORY_LIMIT = 8; //历史颜色最多展示和保存的数量，避免长期使用后无限增长
+        //把数值限制在指定区间内；RGB、透明度及面板坐标共用该边界约束
+        const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+        //把透明度规范到 0 至 1，并最多保留两位小数
+        const roundAlpha = value => Math.round(clamp(value, 0, 1) * 100) / 100;
+
+        //解析 RGBA 对象、HEX 或 rgba() 字符串，失败时返回 null
+        const parseColor = function (value) {
+            if (value && typeof value === 'object') {
+                return {
+                    r : clamp(Number(value.r) || 0, 0, 255),
+                    g : clamp(Number(value.g) || 0, 0, 255),
+                    b : clamp(Number(value.b) || 0, 0, 255),
+                    a : value.a == null ? 1 : roundAlpha(Number(value.a))
+                };
+            }
+            let str = String(value == null ? '' : value).trim().toLowerCase();
+            if (!str) {
+                return null;
+            }
+            if (/^#?[0-9a-f]{3}$/.test(str) || /^#?[0-9a-f]{6}$/.test(str) || /^#?[0-9a-f]{8}$/.test(str)) {
+                try {
+                    return $.hex2rgba(str);
+                } catch (e) {
+                    return null;
+                }
+            }
+            const match = str.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,/\s]+([\d.]+%?))?\s*\)$/);
+            if (!match) {
+                return null;
+            }
+            let alpha = match[4] == null ? 1 : match[4];
+            if (typeof alpha === 'string' && alpha.indexOf('%') !== -1) {
+                alpha = parseFloat(alpha) / 100;
+            }
+            const channels = [parseFloat(match[1]), parseFloat(match[2]), parseFloat(match[3]), parseFloat(alpha)];
+            if(channels.some(number => !Number.isFinite(number))){
+                return null;
+            }
+            return {
+                r : clamp(channels[0], 0, 255),
+                g : clamp(channels[1], 0, 255),
+                b : clamp(channels[2], 0, 255),
+                a : roundAlpha(channels[3])
+            };
+        };
+
+        //按透明度把 RGBA 统一格式化为 HEX 或 rgba() 字符串
+        const formatColor = rgba => {
+            const hex = $.rgba2hex({
+                r : Math.round(rgba.r),
+                g : Math.round(rgba.g),
+                b : Math.round(rgba.b),
+                a : rgba.a
+            });
+            return rgba.a >= 1 ? '#' + hex.slice(0, 6).toUpperCase() : $.rgba2str({
+                r : Math.round(rgba.r),
+                g : Math.round(rgba.g),
+                b : Math.round(rgba.b),
+                a : roundAlpha(rgba.a)
+            });
+        };
+
+        //读取并校验本地颜色历史，异常时返回空列表
+        const readHistory = () => {
+            try {
+                const list = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || '[]');
+                return Array.isArray(list) ? list.filter(color => parseColor(color)).slice(0, HISTORY_LIMIT) : [];
+            } catch (e) {
+                return [];
+            }
+        };
+
+        let memoryHistory = readHistory();
+        //把有效颜色去重后写入历史，并限制历史数量
+        const saveHistory = color => {
+            const rgba = parseColor(color);
+            if (!rgba) {
+                return;
+            }
+            const canonical = formatColor(rgba);
+            memoryHistory = [canonical].concat(memoryHistory.filter(item => {
+                const oldColor = parseColor(item);
+                return !oldColor || formatColor(oldColor).toLowerCase() !== canonical.toLowerCase();
+            })).slice(0, HISTORY_LIMIT);
+            try {
+                window.localStorage.setItem(STORAGE_KEY, JSON.stringify(memoryHistory));
+            } catch (e) {
+                // 隐私模式或存储已满时仅使用当前页面内历史
+            }
+        };
+
         const Picker = {
-        loadInputColor(){
-            this.input = this.ele.attr('value');
-            if(!this.input){
-                this.input = 'rgba(0, 0, 0, 1)';
-            }
-            const _this = this;
-            let rgba = {r: 0, g: 0, b: 0, a: 1};
-            if(this.input.indexOf('#') != -1 || (this.input.length >= 3 && this.input.length <=8)){
-                rgba = $.hex2rgba(this.input);
-                this.current_mode = 'hex'; // input框当前的模式
-            }else if(this.input.indexOf('rgba') != -1){
-                rgba = this.input.slice(5, -1).split(",");
-                rgba = {
-                    r : parseInt(rgba[0]),
-                    g : parseInt(rgba[1]),
-                    b : parseInt(rgba[2]),
-                    a : parseInt(rgba[3]),
-                };
+            //初始化颜色选择器状态和触发按钮事件
+            init(){
+                this.ele = $(domEle);
+                this.changeFunc = changeFunc || function(){};
+                this.layer = null;
+                this.ele.click(() => this.toggle());
+            },
 
-                this.current_mode = 'rgba'; // input框当前的模式
-            }
-
-            if(rgba){
-                this.rgba = {
-                    r: rgba.r,
-                    g: rgba.g,
-                    b: rgba.b,
-                    a: rgba.a
-                };
-            }else{
-                this.rgba = {r: 0, g: 0, b: 0, a: 1};
-            }
-            this.hsb = $.rgba2hsb(this.rgba);
-        },
-        init(opt) {
-
-            this.ele = $(domEle); // 绑定的外部元素
-            this.changeFunc = changeFunc;
-            this.elem_wrap = null; // 最外层容器
-            this.elem_colorPancel = null; // 色彩面板
-            this.elem_picker = null; // 拾色器色块按钮
-            this.elem_barPicker1 = null; // 颜色条
-            this.elem_showColor = null; // 显示当前颜色
-            this.elem_inputWrap = null; // 输入框外层容器
-
-            this.pancelLeft = 0;
-            this.pancelTop = 0;
-
-            this.downX = 0;
-            this.downY = 0;
-            this.moveX = 0;
-            this.moveY = 0;
-
-            this.pointLeft = 0;
-            this.pointTop = 0;
-            const _this = this;
-
-            this.ele.click(function () {
-                const ele = this;
-                if(this.__KSA_bind_layer_id){
-                    $.layerHide(this.__KSA_bind_layer_id);
-                    delete this.__KSA_bind_layer_id;
+            //切换颜色面板的打开与关闭状态
+            toggle(){
+                const trigger = this.ele[0];
+                if (trigger.__KSA_bind_layer_id) {
+                    $.layerHide(trigger.__KSA_bind_layer_id);
+                    delete trigger.__KSA_bind_layer_id;
                     return;
                 }
-                _this.loadInputColor();
-                const div = document.createElement("div");
-                div.innerHTML = _this.render();
+                this.open();
+            },
 
-                _this.layer = $.layer({
+            //创建颜色选择弹层并初始化本次颜色状态
+            open(){
+                // 每次打开重新读取，保证多个颜色输入框共享同一份历史
+                memoryHistory = readHistory();
+                const current = parseColor(this.ele.attr('value')) || {r:0,g:0,b:0,a:1};
+                this.rgba = current;
+                this.hsb = $.rgba2hsb(current);
+
+                if(activeColorPicker && activeColorPicker !== this){
+                    activeColorPicker.close();
+                }
+                activeColorPicker = this;
+                const div = document.createElement('div');
+                div.className = 'ks-color-picker-host';
+                div.innerHTML = this.render();
+
+                this.layer = $.layer({
                     class : 'ks-layer-color',
-                    pos : this,
+                    pos : this.ele[0],
                     closeBtn : 0,
                     content : div,
-                    show(dom){
-                        let offset = $(_this.layer.dom).offset();
-                        _this.init_2(offset.left, offset.top, div);
-
+                    position : () => this.positionPanel(),
+                    show : () => {
+                        this.bindPanel(div);
+                        this.syncAll();
+                        this.positionPanel();
                     },
-                    close(){
-                        if(ele.__KSA_bind_layer_id){
-                            delete ele.__KSA_bind_layer_id;
+                    close : () => {
+                        saveHistory(formatColor(this.rgba));
+                        const trigger = this.ele[0];
+                        if (trigger.__KSA_bind_layer_id) {
+                            delete trigger.__KSA_bind_layer_id;
                         }
-                        _this.layer = null;
+                        this.layer = null;
+                        this.removeOutsideEvents();
+                        if(activeColorPicker === this){
+                            activeColorPicker = null;
+                        }
                     }
                 });
-                this.__KSA_bind_layer_id = _this.layer.id;
-            });
+                this.ele[0].__KSA_bind_layer_id = this.layer.id;
+            },
 
-            $(document).on('mousedown', function(e){
-                if(_this.layer){
-                    if(!$(e.target).parents('.ks-layer-color').length){
-                        _this.layer.close();
+            //关闭当前颜色选择弹层
+            close(){
+                if (this.layer) {
+                    this.layer.close();
+                }
+            },
+
+            //根据触发按钮和视口边界计算颜色面板位置
+            positionPanel(){
+                const layerDom = this.layer && this.layer.dom;
+                if (!layerDom) {
+                    return;
+                }
+                const rect = layerDom.getBoundingClientRect();
+                const triggerRect = this.ele[0].getBoundingClientRect();
+                const margin = 10;
+                const width = layerDom.offsetWidth;
+                const height = layerDom.offsetHeight;
+                let left = clamp(triggerRect.left, margin, Math.max(margin, window.innerWidth - width - margin));
+                let top = triggerRect.bottom + 7;
+                if (top + height > window.innerHeight - margin) {
+                    const above = triggerRect.top - height - 7;
+                    if (above >= margin) {
+                        top = above;
                     }
                 }
-            });
-        },
-        init_2(layer_left, layer_top, div){
-            const _this = this;
-            this.elem_wrap = div;
-            this.elem_colorPancel = div.getElementsByClassName("_pancel")[0];
-            this.pancel_width = this.elem_colorPancel.offsetWidth;
-            this.pancel_height = this.elem_colorPancel.offsetHeight;
-            this.elem_picker = div.getElementsByClassName("_pickerBtn")[0];
-            this.elem_showColor = div.getElementsByClassName("_preview_color")[0];
-            this.elem_barPicker1 = div.getElementsByClassName("_color-picker")[0];
-            this.elem_barPicker2 = div.getElementsByClassName("_alpha_picker")[0];
-            this.elem_inputWrap = div.getElementsByClassName("_inputWrap")[0];
+                top = clamp(top, margin, Math.max(margin, window.innerHeight - height - margin));
+                layerDom.style.position = 'fixed';
+                layerDom.style.left = Math.round(left) + 'px';
+                layerDom.style.top = Math.round(top) + 'px';
+                layerDom.style.right = 'auto';
+                layerDom.style.bottom = 'auto';
+                layerDom.style.marginLeft = '0';
+                layerDom.style.marginTop = '0';
+            },
 
-            this.pancelLeft = layer_left;
-            this.pancelTop = layer_top;
-            this.bindMove(this.elem_colorPancel, this.setPosition, true);
-            this.bindMove(this.elem_barPicker1.parentNode, this.setBar, false);
-            this.bindMove(this.elem_barPicker2.parentNode, this.setBar, false);
-
-/*
-            $(this.elem_wrap).input(function (e) {
-                const target = e.target, value = target.value;
-                _this.setColorByInput(value);
-            });
-            */
-            (this.input != '' && this.setColorByInput(this.input));
-        },
-        render: function () {
-            const tpl =
-                `
-            <div class="ks-layer-color-content">
-                <div class="ks-layer-color-pancel">
-                    <div class="_pancel" style="background:rgb(${this.rgba.r},${this.rgba.g},${this.rgba.b})">
-                        <div class="_saturation-white">
-                            <div class="_saturation-black">
-                            </div>
-                            <div class="_pickerBtn">
-                                <div></div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <div class="ks-layer-color-tools" style="">
-                    <div class="_flex" style="">
-                        <div style="" class="_showcolor">
-                            <div style="">
-                                <div class="_preview_color" style=" background:rgb(${this.rgba.r},${this.rgba.g},${this.rgba.b}); "></div>
-                            </div>
-                        </div>
-                        <div style="-webkit-box-flex: 1; flex: 1 1 0%;">
-                            <div class="_select_color" style="">
-                                <div style="">
-                                    <div class="_color_selector" style="">
-                                        <div  class="_color-picker _picker" style="">
-                                            <div style="">
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="_alpha_tools" style="">
-                                <div class="_alpha_selector" style="">
-                                    <div  class="_alpha_picker _picker" style="">
-                                        <div style="">
-                                        </div>
-                                    </div>
+            //生成颜色面板的 HTML 结构
+            render(){
+                const history = memoryHistory.map(color => {
+                    const rgba = parseColor(color);
+                    return '<button type="button" class="ks-color-history-item" data-color="' + color.replace(/"/g, '&quot;') + '" title="' + color + '" style="--history-color:' + formatColor(rgba) + '" aria-label="使用颜色 ' + color + '"></button>';
+                }).join('');
+                const canEyeDropper = 'EyeDropper' in window;
+                return `
+                    <div class="ks-layer-color-content">
+                        <div class="ks-layer-color-pancel">
+                            <div class="_pancel">
+                                <div class="_saturation-white">
+                                    <div class="_saturation-black"></div>
+                                    <div class="_pickerBtn"><div></div></div>
                                 </div>
                             </div>
                         </div>
-                    </div>
-                    <div class="_flex" style="display: flex;">
-                        <div class="_flex _inputWrap">
-                                ${this.getInputTpl()}
+                        <div class="ks-layer-color-tools">
+                            <div class="ks-color-overview">
+                                <div class="_showcolor">
+                                    <div class="ks-color-preview-checker"><div class="_preview_color"></div></div>
+                                </div>
+                                <div class="ks-color-bars">
+                                    <div class="_select_color">
+                                        <div class="_color_selector">
+                                            <div class="_color-picker _picker"><div></div></div>
+                                        </div>
+                                    </div>
+                                    <div class="_alpha_tools">
+                                        <div class="_alpha_selector">
+                                            <div class="_alpha_picker _picker"><div></div></div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <button type="button" class="ks-color-eyedropper" title="屏幕取色" aria-label="屏幕取色" ${canEyeDropper ? '' : 'disabled'}>
+                                    <span class="ks-color-eyedropper-icon"></span>取色
+                                </button>
+                            </div>
+                            <div class="ks-color-fields">
+                                <label class="_color-input ks-color-hex-field">
+                                    <input data-color-input="hex" value="${formatColor(this.rgba).slice(0, 7)}" spellcheck="false" autocomplete="off" maxlength="7" aria-label="十六进制颜色">
+                                    <span>HEX</span>
+                                </label>
+                                ${['r','g','b','a'].map(key => `
+                                    <label class="_color-input">
+                                        <input data-color-input="${key}" value="${key === 'a' ? roundAlpha(this.rgba.a) : Math.round(this.rgba[key])}" spellcheck="false" autocomplete="off" inputmode="decimal" aria-label="${key.toUpperCase()} 通道">
+                                        <span>${key.toUpperCase()}</span>
+                                    </label>
+                                `).join('')}
+                            </div>
+                            <div class="ks-color-history">
+                                <span class="ks-color-history-title">最近</span>
+                                <div class="ks-color-history-list">${history || '<span class="ks-color-history-empty">暂无历史颜色</span>'}</div>
+                            </div>
                         </div>
-                    </div>
-                </div>
-            </div>`;
-            return tpl;
-        },
-        getInputTpl: function () {
-            const hex = "#" + $.rgba2hex($.hsb2rgba(this.hsb));
-            let current_mode_html = `
-                        <div>
-                            <div style="" class="_color-input">
-                                <input value="${hex}" spellcheck="false" style="">
-                                <span style="">hex</span>
-                            </div>
-                        </div>`;
+                    </div>`;
+            },
 
-                    for (let i = 0; i <= 3; i++) {
-                        current_mode_html +=
-                            `<div>
-                            <div style="" class="_color-input">
-                                <input value="${this.rgba['rgba'[i]]}" spellcheck="false" style="">
-                                <span class="" style="">${'rgba'[i]}</span>
-                            </div>
-                        </div>`;
-                    }
-            return current_mode_html;
-        },
-        setPosition(x, y) {
-            const LEFT = parseInt(x - this.pancelLeft), TOP = parseInt(y - this.pancelTop);
+            //绑定色板、色相、透明度、输入框及外部点击事件
+            bindPanel(div){
+                this.panel = div;
+                this.pancel = div.querySelector('._pancel');
+                this.satPicker = div.querySelector('._pickerBtn');
+                this.hueBar = div.querySelector('._color_selector');
+                this.huePicker = div.querySelector('._color-picker');
+                this.alphaBar = div.querySelector('._alpha_selector');
+                this.alphaPicker = div.querySelector('._alpha_picker');
+                this.preview = div.querySelector('._preview_color');
 
-            this.pointLeft = Math.max(0, Math.min(LEFT, this.pancel_width));
-            this.pointTop = Math.max(0, Math.min(TOP, this.pancel_height));
-
-            $(this.elem_picker).css({
-                left: this.pointLeft + "px",
-                top: this.pointTop + "px"
-            });
-            this.hsb.s = parseInt(100 * this.pointLeft / this.pancel_width);
-            this.hsb.b = parseInt(100 * (this.pancel_height - this.pointTop) / this.pancel_height);
-
-            this.setShowColor();
-            this.setValue(this.rgba);
-
-        },
-        setBar: function (elem, x) {
-            const elem_bar = elem.getElementsByTagName("div")[0], rect = elem.getBoundingClientRect(), elem_width = elem.offsetWidth, X = Math.max(0, Math.min(x - rect.x, elem_width));
-
-            if (elem_bar === this.elem_barPicker1) {
-                $(elem_bar).css({
-                    left: X + "px"
+                this.bindDrag(this.pancel, event => {
+                    const rect = this.pancel.getBoundingClientRect();
+                    this.hsb.s = clamp((event.clientX - rect.left) / rect.width * 100, 0, 100);
+                    this.hsb.b = clamp((rect.bottom - event.clientY) / rect.height * 100, 0, 100);
+                    this.updateFromHsb(true);
                 });
-                this.hsb.h = parseInt(360 * X / elem_width);
-                this.setPancelColor(this.hsb.h);
-            } else {
-                $(elem_bar).css({
-                    left: X + "px"
+                this.bindDrag(this.hueBar, event => {
+                    const rect = this.hueBar.getBoundingClientRect();
+                    this.hsb.h = clamp((event.clientX - rect.left) / rect.width * 360, 0, 360);
+                    this.updateFromHsb(true);
                 });
-                this.rgba.a = parseInt(X / elem_width * 100) / 100;
-            }
+                this.bindDrag(this.alphaBar, event => {
+                    const rect = this.alphaBar.getBoundingClientRect();
+                    this.rgba.a = roundAlpha((event.clientX - rect.left) / rect.width);
+                    this.hsb.a = this.rgba.a;
+                    this.updateFromHsb(true);
+                });
 
+                div.querySelectorAll('[data-color-input]').forEach(input => {
+                    input.addEventListener('input', () => this.onInput(input));
+                    input.addEventListener('change', () => {
+                        this.syncAll();
+                        saveHistory(formatColor(this.rgba));
+                        this.renderHistory();
+                    });
+                    input.addEventListener('blur', () => {
+                        input.classList.remove('ks-color-input-invalid');
+                        this.syncAll();
+                    });
+                    input.addEventListener('keydown', event => {
+                        if (event.key === 'Enter') {
+                            input.blur();
+                        }
+                        if (event.key === 'Escape') {
+                            event.preventDefault();
+                            this.close();
+                        }
+                    });
+                });
 
-            this.setShowColor();
-            this.setValue(this.rgba);
-
-        },
-        setPancelColor: function (h) {
-            $(this.elem_colorPancel).css({
-                background: $.rgba2str($.hsb2rgba({h:h, s:100, b:100, a:1}))
-            });
-        },
-        setShowColor: function () {
-            const rgba = $.hsb2rgba(this.hsb);
-            rgba.a = this.rgba.a;
-            this.rgba.r = rgba.r;
-            this.rgba.g = rgba.g;
-            this.rgba.b = rgba.b;
-            $(this.elem_showColor).css({
-                background: $.rgba2str(rgba)
-            });
-
-        },
-        setValue: function (rgb) {
-            this.elem_inputWrap.innerHTML = this.getInputTpl();
-            let value = '';
-            if(rgb.a == 1){
-                value = "#" + $.rgba2hex(rgb);
-            }else{
-                value = $.rgba2str(rgb);
-            }
-            this.changeFunc(value);
-        },
-        setColorByInput: function (value) {
-            const _this = this;
-            switch (this.current_mode) {
-                case "hex":
-                    value = value.slice(1);
-                    if (value.length == 3) {
-                        value = '#' + value[0] + value[0] + value[1] + value[1] + value[2] + value[2];
-                        this.hsb = $.hex2hsb(value);
-                    } else if (value.length == 6) {
-                        this.hsb = $.hex2hsb(value);
+                div.querySelector('.ks-color-history-list').addEventListener('click', event => {
+                    const item = event.target.closest('.ks-color-history-item');
+                    if (!item) {
+                        return;
                     }
-                    break;
-                case 'rgba':
-                    this.hsb = $.rgba2hsb(this.rgba);
-            }
-            this.changeViewByHsb();
-        },
-        changeViewByHsb: function () {
-            this.pointLeft = parseInt(this.hsb.s * this.pancel_width / 100);
-            this.pointTop = parseInt((100 - this.hsb.b) * this.pancel_height / 100);
-            $(this.elem_picker).css({
-                left: this.pointLeft + "px",
-                top: this.pointTop + "px"
-            });
+                    const rgba = parseColor(item.getAttribute('data-color'));
+                    if (rgba) {
+                        this.setRgba(rgba);
+                    }
+                });
 
-            this.setPancelColor(this.hsb.h);
-            this.setShowColor();
-            $(this.elem_barPicker1).css({
-                left: this.hsb.h / 360 * (this.elem_barPicker1.parentNode.offsetWidth) + "px"
-            });
-            $(this.elem_barPicker2).css({
-                left: (this.hsb.a * this.elem_barPicker2.parentNode.offsetWidth) + "px"
-            });
-            let rgba = $.hsb2rgba(this.hsb);
-            let value = '';
-            if(rgba.a == 1){
-                value = "#" + $.rgba2hex(rgba);
-            }else{
-                value = $.rgba2str(rgba);
-            }
-            this.changeFunc(value);
-        },
-        bindMove: function (elem, fn, bool) {
-            const _this = this;
-            elem.addEventListener("mousedown", function (e) {
-                _this.downX = e.pageX;
-                _this.downY = e.pageY;
-                bool ? fn.call(_this, _this.downX, _this.downY) : fn.call(_this, elem, _this.downX, _this.downY);
+                const dropper = div.querySelector('.ks-color-eyedropper');
+                dropper.addEventListener('click', async () => {
+                    if (!('EyeDropper' in window)) {
+                        return;
+                    }
+                    try {
+                        const result = await new window.EyeDropper().open();
+                        const rgba = parseColor(result.sRGBHex);
+                        if (rgba) {
+                            this.setRgba(rgba);
+                        }
+                    } catch (e) {
+                        // 用户按 Esc 或取消取色时保留当前颜色
+                    }
+                });
 
-                document.addEventListener("mousemove", mousemove, false);
+                this.onOutsideDown = event => {
+                    if (!event.target.closest('.ks-layer-color') && !event.target.closest('.ks-input-color')) {
+                        this.close();
+                    }
+                };
+                document.addEventListener('mousedown', this.onOutsideDown);
+                window.addEventListener('resize', this.onResize = () => this.positionPanel());
+            },
 
-                function mousemove(e) {
-                    _this.moveX = e.pageX;
-                    _this.moveY = e.pageY;
-                    bool ? fn.call(_this, _this.moveX, _this.moveY) : fn.call(_this, elem, _this.moveX, _this.moveY);
-                    e.preventDefault();
+            //移除颜色面板的外部点击和窗口缩放监听
+            removeOutsideEvents(){
+                if (this.onOutsideDown) {
+                    document.removeEventListener('mousedown', this.onOutsideDown);
+                    this.onOutsideDown = null;
+                }
+                if (this.onResize) {
+                    window.removeEventListener('resize', this.onResize);
+                    this.onResize = null;
+                }
+            },
+
+            //为色板、色相和透明度区域绑定指针拖动取色
+            bindDrag(element, onMove){
+                element.addEventListener('pointerdown', event => {
+                    if(event.pointerType === 'mouse' && event.button !== 0){
+                        return;
+                    }
+                    event.preventDefault();
+                    element.setPointerCapture && element.setPointerCapture(event.pointerId);
+                    onMove(event);
+                    const move = moveEvent => {
+                        moveEvent.preventDefault();
+                        onMove(moveEvent);
+                    };
+                    const up = () => {
+                        element.removeEventListener('pointermove', move);
+                        element.removeEventListener('pointerup', up);
+                        element.removeEventListener('pointercancel', up);
+                        saveHistory(formatColor(this.rgba));
+                        this.renderHistory();
+                    };
+                    element.addEventListener('pointermove', move);
+                    element.addEventListener('pointerup', up);
+                    element.addEventListener('pointercancel', up);
+                });
+            },
+
+            //处理 RGBA/HEX 数值输入并同步颜色状态
+            onInput(input){
+                const key = input.getAttribute('data-color-input');
+                const value = input.value.trim();
+                input.classList.remove('ks-color-input-invalid');
+
+                if (key === 'hex') {
+                    if (!/^#?(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value)) {
+                        input.classList.toggle('ks-color-input-invalid', value.length >= 6);
+                        return;
+                    }
+                    const rgba = parseColor(value);
+                    if (rgba) {
+                        this.setRgba(rgba);
+                    }
+                    return;
                 }
 
-                document.addEventListener("mouseup", mouseup, false);
-
-                function mouseup(e) {
-
-                    document.removeEventListener("mousemove", mousemove, false)
-                    document.removeEventListener("mouseup", mouseup, false)
+                if (value === '' || value === '.' || value === '0.') {
+                    return;
                 }
-            }, false);
-        },
-    }
+                const number = Number(value);
+                if (!Number.isFinite(number)) {
+                    input.classList.add('ks-color-input-invalid');
+                    return;
+                }
+                const max = key === 'a' ? 1 : 255;
+                if (number < 0 || number > max) {
+                    input.classList.add('ks-color-input-invalid');
+                    return;
+                }
+                const rgba = Object.assign({}, this.rgba);
+                rgba[key] = key === 'a' ? roundAlpha(number) : Math.round(number);
+                this.setRgba(rgba);
+            },
+
+            //设置 RGBA 颜色并同步面板与外部值
+            setRgba(rgba){
+                this.rgba = parseColor(rgba);
+                this.hsb = $.rgba2hsb(this.rgba);
+                this.syncAll();
+                this.emitChange();
+            },
+
+            //根据当前 HSB 状态更新 RGBA，并按需触发变更
+            updateFromHsb(emit){
+                const rgba = $.hsb2rgba(this.hsb);
+                this.rgba = {
+                    r : rgba.r,
+                    g : rgba.g,
+                    b : rgba.b,
+                    a : this.rgba.a
+                };
+                if (emit) {
+                    this.emitChange();
+                }
+                this.syncAll();
+            },
+
+            //把当前格式化颜色通知外部 changeFunc
+            emitChange(){
+                const value = formatColor(this.rgba);
+                this.changeFunc(value);
+            },
+
+            //同步色板、滑杆、输入框和触发按钮的颜色显示
+            syncAll(){
+                if (!this.panel) {
+                    return;
+                }
+                const pure = $.hsb2rgba({h:this.hsb.h,s:100,b:100,a:1});
+                this.pancel.style.background = 'rgb(' + pure.r + ',' + pure.g + ',' + pure.b + ')';
+                this.satPicker.style.left = clamp(this.hsb.s, 0, 100) * this.pancel.offsetWidth / 100 + 'px';
+                this.satPicker.style.top = clamp(100 - this.hsb.b, 0, 100) * this.pancel.offsetHeight / 100 + 'px';
+                this.huePicker.style.left = clamp(this.hsb.h, 0, 360) / 360 * this.hueBar.offsetWidth + 'px';
+                this.alphaPicker.style.left = clamp(this.rgba.a, 0, 1) * this.alphaBar.offsetWidth + 'px';
+                const value = formatColor(this.rgba);
+                this.preview.style.background = value;
+                this.alphaBar.style.setProperty('--ks-alpha-color', 'rgb(' + Math.round(this.rgba.r) + ',' + Math.round(this.rgba.g) + ',' + Math.round(this.rgba.b) + ')');
+
+                const hexInput = this.panel.querySelector('[data-color-input="hex"]');
+                if (document.activeElement !== hexInput) {
+                    hexInput.value = value.slice(0, 7).replace('#', '');
+                }
+                ['r','g','b','a'].forEach(key => {
+                    const input = this.panel.querySelector('[data-color-input="' + key + '"]');
+                    if (document.activeElement !== input) {
+                        input.value = key === 'a' ? roundAlpha(this.rgba.a) : Math.round(this.rgba[key]);
+                        input.classList.remove('ks-color-input-invalid');
+                    }
+                });
+                this.ele.attr('value', value);
+                this.ele[0].style.setProperty('--ks-color-value', value);
+            },
+
+            //渲染最近使用的颜色历史列表
+            renderHistory(){
+                const list = this.panel && this.panel.querySelector('.ks-color-history-list');
+                if (!list) {
+                    return;
+                }
+                if (!memoryHistory.length) {
+                    list.innerHTML = '<span class="ks-color-history-empty">暂无历史颜色</span>';
+                    return;
+                }
+                list.innerHTML = memoryHistory.map(color => {
+                    const rgba = parseColor(color);
+                    return '<button type="button" class="ks-color-history-item" data-color="' + color.replace(/"/g, '&quot;') + '" title="' + color + '" style="--history-color:' + formatColor(rgba) + '" aria-label="使用颜色 ' + color + '"></button>';
+                }).join('');
+            }
+        };
         Picker.init();
     }
 
@@ -4079,23 +4765,22 @@
                 mobile: mobile,
                 type:type
             }, (res) => {
-                if(res && $.isObject(res)){
-                    if(res.sendTime){
-                        smsTimesOut = res.sendTime;
-                        smsBtnTxt = '('+smsTimesOut+')';
-                        sendBtn.text(smsBtnTxt).disabled(true);
-                        //开始倒计时
-                        $.timer(function(){
-                            if(smsTimesOut <= 1){
-                                smsTimesOut = 0;
-                                sendBtn.text(sendBtnDefTxt).disabled(false);
-                                return false; //让定时器结束运行
-                            }else{
-                                smsTimesOut --;
-                                sendBtn.text('('+smsTimesOut+')').disabled(true);
-                            }
-                        }, 1000, 0, true);
-                    }
+                if(res && res.sendTime){
+                    smsTimesOut = res.sendTime;
+                    sendBtn.text('('+smsTimesOut+')').disabled(true);
+                    //开始倒计时
+                    $.timer(function(){
+                        if(smsTimesOut <= 1){
+                            smsTimesOut = 0;
+                            sendBtn.text(sendBtnDefTxt).disabled(false);
+                            return false; //让定时器结束运行
+                        }else{
+                            smsTimesOut --;
+                            sendBtn.text('('+smsTimesOut+')').disabled(true);
+                        }
+                    }, 1000, 0, true);
+                }else{
+                    sendBtn.text(sendBtnDefTxt).disabled(false);
                 }
                 callBack && callBack(res);
             }, function () {
@@ -4116,10 +4801,11 @@
         return isCN ? /^1[3-9]\d{9}$/.test(val) : /^\d{6,15}$/.test(val);
     }
 
+    //把输入框包装为统一输入组，并处理图标、标签和单位
     function ks_input_group(ele){
         ele = $(ele);
         const attr = ele.attr();
-        const dom = $(ele).wrap($.tag('ks-input-group',{class:attr.class, id:attr.id}));
+        const dom = $(ele).wrap($.tag('ks-input-group',{class:attr.class, size:attr.size}));
         if(attr.icon){
             ele.before('<i>'+attr.icon+'</i>');
         }
@@ -4129,30 +4815,109 @@
         if(attr.unit){
             ele.after('<i>'+attr.unit+'</i>');
         }
-        ele.attr({class:'', id:'', icon:''});
+        ele.attr({class:'', icon:''});
         return dom;
     }
 
     (function () {
-        //自定义组件 表单结构
-        $.render('ks-form', function (dom) {
-            dom = $(dom);
-            let labelWidth = dom.attr('label-width');
-            dom.find('ks-form-item').map(function (ele) {
-                ele = $(ele);
-                const attrs = ele.attr();
-                ele.wrapInner('<ks-form-content></ks-form-content>');
-                attrs.label && ele.prepend('<ks-form-label ' + ($.isset(attrs.required) ? 'required' : '') + '>' + attrs.label + '</ks-form-label>');
-                attrs.extra && ele.find('ks-form-content').append('<ks-form-extra>' + attrs.extra + '</ks-form-extra>');
-                ele.attr({label : '', extra : '', required : ''});
-                if (labelWidth) {
-                    labelWidth = $.isNumber(labelWidth) ? labelWidth + 'px' : labelWidth;
-                    ele.find('ks-form-label').width(labelWidth);
-                    ele.find('ks-form-content , ks-form-extra').width('calc(100% - ' + labelWidth + ')');
-                }
-            });
-        });
+        //保存首次渲染前的静态标签，动态 label 属性移除后可恢复原文
+        const formItemState = new WeakMap();
+        const cardInitialClass = new WeakMap();
+        const getLabelWidth = function (form) {
+            const value = form.length ? form.attr('label-width') : '';
+            return value ? ($.isNumber(value) ? value + 'px' : value) : '';
+        };
 
+        //幂等规范化表单项；required 由 CSS 根据 ks-form-item 的属性统一展示
+        const normalizeFormItem = function (itemEle, labelWidth) {
+            const ele = $(itemEle);
+            const attrs = ele.attr();
+            let label = ele.children('ks-form-label').first();
+            let content = ele.children('ks-form-content');
+            if(!content.length){
+                const labelDom = label[0] || null;
+                labelDom && labelDom.remove();
+                ele.wrapInner('<ks-form-content></ks-form-content>');
+                labelDom && ele[0].insertBefore(labelDom, ele[0].firstChild);
+                content = ele.children('ks-form-content');
+            }
+
+            let state = formItemState.get(ele[0]);
+            if(!state){
+                state = {
+                    label : label[0] || null,
+                    text : label.length ? label.text() : '',
+                    fromAttr : false
+                };
+                formItemState.set(ele[0], state);
+            }
+
+            const hasLabelAttr = attrs.label !== undefined;
+            if(hasLabelAttr){
+                if(!label.length){
+                    label = $('<ks-form-label data-ksa-generated></ks-form-label>');
+                    ele.prepend(label);
+                }
+                if(label.text() !== attrs.label){
+                    label.text(attrs.label);
+                }
+            }else if(state.fromAttr){
+                if(state.label){
+                    if(label[0] !== state.label){
+                        label.remove();
+                        label = $(state.label);
+                        ele.prepend(label);
+                    }
+                    if(label.text() !== state.text){
+                        label.text(state.text);
+                    }
+                }else{
+                    label.remove();
+                    label = $();
+                }
+            }
+            state.fromAttr = hasLabelAttr;
+
+            let extra = content.children('ks-form-extra');
+            if(attrs.extra){
+                if(!extra.length){
+                    extra = $('<ks-form-extra></ks-form-extra>');
+                    content.append(extra);
+                }
+                if(extra.text() !== attrs.extra){
+                    extra.text(attrs.extra);
+                }
+            }else if(extra.length){
+                extra.remove();
+            }
+
+            if(labelWidth && label.length){
+                label.width(labelWidth);
+                content.width('calc(100% - ' + labelWidth + ')');
+            }else{
+                label.length && label[0].style.removeProperty('width');
+                content[0].style.removeProperty('width');
+            }
+        };
+
+        //渲染单个表单项，并响应标签、必填和附加说明属性变化
+        $.render('ks-form-item', function (ele) {
+            normalizeFormItem(ele, getLabelWidth(ele.closest('ks-form')));
+        }, 'attr.label attr.extra');
+
+        //初始化表单内的所有表单项，并在结构或标签宽度变化时同步
+        $.render('ks-form', function (dom, isAttrUp) {
+            if(!isAttrUp){
+                return;
+            }
+            const $dom = $(dom);
+            const labelWidth = getLabelWidth($dom);
+            $dom.find('ks-form-item').each(function (index, item) {
+                normalizeFormItem(item, labelWidth);
+            });
+        }, 'attr.label-width');
+
+        //把原生 select 初始化为模拟下拉选择，并同步值、禁用和选项变化
         $.render('select[type="ks-select"], input[ks-type="select"]', function (ele, isAttrUp, update) {
             let t = $(ele), at = t.attr();
             if (t[0].tagName != 'SELECT') {
@@ -4207,8 +4972,9 @@
                 if(isAttrUp){
                     t.parent().children('.ks-select-title').html(_selectText());
                     t.parent().disabled(t.disabled());
+                    t.parent().hasClass('ks-select') && t.parent().attr('size', t.attr('size'));
                 }else{
-                    let tagAttr = {class:'ks-select', style : at.style};
+                    let tagAttr = {class:'ks-select', style : at.style, size : at.size};
                     if(t.disabled()){
                         tagAttr.disabled = true;
                     }
@@ -4239,28 +5005,242 @@
 
         },'attr.value attr.data-value attr.disabled, html');
 
+        //美化单选框，并把原生选中状态同步到 DOM change 事件
         $.render('input[type="ks-radio"], input[ks-type="radio"]', function (ele) {
             const t = $(ele), at = t.attr();
             const txt = at.text ? '<em>' + at.text + '</em>' : '';
             t.attr({'type': 'radio'});
-            t.wrap($.tag('label',{type : 'radio', class : 'ks-radio', 'icon': at.icon, 'style':at.style, color:at.color}));
+            t.wrap($.tag('label',{type : 'radio', class : 'ks-radio', 'icon': at.icon, 'style':at.style, color:at.color, size:at.size}));
             t.after('<i>' + txt + '</i>');
             t.change(function () {
                 $(this).trigger('KSADOMchange', ['attr.checked', this.checked]);
             });
         });
 
-        $.render('input[type="ks-range"], input[ks-type="range"]', function (ele) {
-            const t = $(ele), at = t.attr();
+        //渲染范围滑块的进度、提示和刻度，并响应值及范围属性更新
+        $.render('input[type="ks-range"], input[ks-type="range"], input[data-ksa-range-bound="1"]', function (ele) {
+            if(ele.dataset.ksaRangeBound === '1'){
+                ele.__ksaRangeSync && ele.__ksaRangeSync();
+                ele.closest('.ks-range')?.classList.toggle('ks-range-disabled', ele.disabled);
+                return;
+            }
+            ele.dataset.ksaRangeBound = '1';
+            const t = $(ele);
+            const at = t.attr();
             t.attr({'type': 'range'});
-            t.wrap($.tag('label',{class : 'ks-range', 'icon': at.icon, 'style':at.style, color:at.color}));
-        });
+            t.wrap($.tag('label', {
+                class : 'ks-range',
+                icon : at.icon,
+                style : at.style,
+                color : at.color,
+                size : at.size,
+                orient : at.orient || (at.vertical !== undefined ? 'vertical' : null),
+                title : null
+            }));
 
+            const wrap = ele.parentElement;
+            const vertical = (at.orient || '').toLowerCase() === 'vertical' || at.vertical !== undefined;
+            wrap.classList.toggle('ks-range-vertical', vertical);
+            wrap.classList.toggle('ks-range-disabled', ele.disabled);
+            if(at.color){
+                wrap.setAttribute('color', at.color);
+            }
+            if(at.size){
+                wrap.setAttribute('size', at.size);
+            }
+
+            const track = document.createElement('span');
+            track.className = 'ks-range-track';
+            const fill = document.createElement('span');
+            fill.className = 'ks-range-fill';
+            const thumb = document.createElement('span');
+            thumb.className = 'ks-range-thumb';
+            const bubble = document.createElement('span');
+            bubble.className = 'ks-range-value';
+            bubble.setAttribute('aria-hidden', 'true');
+            track.appendChild(fill);
+            track.appendChild(thumb);
+            track.appendChild(bubble);
+            wrap.appendChild(track);
+            wrap.classList.add('ks-range-enhanced');
+
+            // 原生 input 仅作为值载体与无障碍入口；title 由滑块值气泡统一展示，避免双重提示
+            ele.setAttribute('aria-label', at.title || at.label || '范围选择');
+            ele.removeAttribute('title');
+            ele.tabIndex = 0;
+
+            //读取范围输入框的最小值、最大值和有效步进
+            const min = () => Number(ele.min === '' ? 0 : ele.min);
+            const max = () => Number(ele.max === '' ? 100 : ele.max);
+            const step = () => Number(ele.step === '' || ele.step === 'any' ? 1 : ele.step);
+            //按自定义格式化函数、标题模板或步进精度生成气泡文字
+            const formatValue = value => {
+                if(window.KSAUI && typeof window.KSAUI.formatRangeValue === 'function'){
+                    return window.KSAUI.formatRangeValue(value, ele);
+                }
+                if(typeof at.format === 'function'){
+                    return at.format(value, ele);
+                }
+                if(at.format && typeof window[at.format] === 'function'){
+                    return window[at.format](value, ele);
+                }
+                if(at['title-template']){
+                    return at['title-template'].replace(/\{value\}/g, value);
+                }
+                const stepValue = step();
+                const decimals = stepValue > 0 && stepValue < 1 ? Math.min(4, String(stepValue).split('.')[1]?.length || 0) : 0;
+                return Number(value).toFixed(decimals);
+            };
+
+            let hideTimer = null;
+            let dragging = false;
+
+            //显示当前滑块的数值气泡并取消延迟隐藏
+            const showBubble = () => {
+                window.clearTimeout(hideTimer);
+                wrap.classList.add('ks-range-value-visible');
+            };
+            //在失去焦点且结束拖动后延迟隐藏数值气泡
+            const scheduleHide = delay => {
+                window.clearTimeout(hideTimer);
+                hideTimer = window.setTimeout(() => {
+                    if(!dragging && document.activeElement !== ele){
+                        wrap.classList.remove('ks-range-value-visible');
+                    }
+                }, delay == null ? 650 : delay);
+            };
+
+            //按当前值更新滑块百分比、填充、位置和气泡文本
+            const render = () => {
+                const low = min(), high = max();
+                const value = Number(ele.value);
+                const percent = high === low ? 0 : Math.max(0, Math.min(100, (value - low) / (high - low) * 100));
+                wrap.style.setProperty('--ks-range-percent', percent + '%');
+                wrap.setAttribute('data-value', value);
+                bubble.textContent = formatValue(value);
+                if(vertical){
+                    fill.style.height = percent + '%';
+                }else{
+                    fill.style.width = percent + '%';
+                }
+            };
+
+            //根据指针位置计算步进后的范围值并触发 input
+            const setFromPointer = event => {
+                if(ele.disabled){
+                    return;
+                }
+                const rect = track.getBoundingClientRect();
+                const low = min(), high = max();
+                let ratio;
+                if(vertical){
+                    ratio = (rect.bottom - event.clientY) / rect.height;
+                }else{
+                    ratio = (event.clientX - rect.left) / rect.width;
+                }
+                ratio = Math.max(0, Math.min(1, ratio));
+                let value = low + ratio * (high - low);
+                const stepValue = step();
+                if(stepValue > 0){
+                    value = Math.round((value - low) / stepValue) * stepValue + low;
+                    value = Number(value.toFixed(6));
+                }
+                value = Math.max(low, Math.min(high, value));
+                if(String(value) !== ele.value){
+                    ele.value = value;
+                    ele.dispatchEvent(new Event('input', {bubbles : true}));
+                    render();
+                }
+            };
+
+            ele.addEventListener('pointerdown', event => {
+                if(ele.disabled){
+                    return;
+                }
+                dragging = true;
+                showBubble();
+                setFromPointer(event);
+            });
+
+            // 事件绑定在轨道上，点击 thumb 或轨道均可定位；指针捕获保证拖出控件后继续跟手
+            track.addEventListener('pointerdown', event => {
+                if(ele.disabled){
+                    return;
+                }
+                event.preventDefault();
+                ele.focus({preventScroll : true});
+                dragging = true;
+                showBubble();
+                track.setPointerCapture && track.setPointerCapture(event.pointerId);
+                setFromPointer(event);
+            });
+            track.addEventListener('pointermove', event => {
+                if(dragging){
+                    event.preventDefault();
+                    setFromPointer(event);
+                }
+            });
+            //结束指针拖动，释放捕获并触发 change 和延迟隐藏
+            const endDrag = event => {
+                if(!dragging){
+                    return;
+                }
+                dragging = false;
+                if(track.hasPointerCapture && track.hasPointerCapture(event.pointerId)){
+                    track.releasePointerCapture(event.pointerId);
+                }
+                ele.dispatchEvent(new Event('change', {bubbles : true}));
+                scheduleHide(500);
+            };
+            track.addEventListener('pointerup', endDrag);
+            track.addEventListener('pointercancel', endDrag);
+
+            // 覆盖原生 input 的键盘操作，确保 step/min/max 与气泡一致
+            ele.addEventListener('keydown', event => {
+                if(ele.disabled){
+                    return;
+                }
+                const low = min(), high = max(), stepValue = step();
+                let value = Number(ele.value);
+                let handled = true;
+                if(event.key === 'ArrowRight' || event.key === 'ArrowUp') value += stepValue;
+                else if(event.key === 'ArrowLeft' || event.key === 'ArrowDown') value -= stepValue;
+                else if(event.key === 'PageUp') value += stepValue * 10;
+                else if(event.key === 'PageDown') value -= stepValue * 10;
+                else if(event.key === 'Home') value = low;
+                else if(event.key === 'End') value = high;
+                else handled = false;
+                if(handled){
+                    event.preventDefault();
+                    ele.value = Math.max(low, Math.min(high, Number(value.toFixed(6))));
+                    ele.dispatchEvent(new Event('input', {bubbles : true}));
+                    ele.dispatchEvent(new Event('change', {bubbles : true}));
+                    showBubble();
+                    scheduleHide(900);
+                    render();
+                }
+            });
+
+            ele.addEventListener('input', render);
+            ele.addEventListener('change', render);
+            t.DOMchange('val', render);
+            ele.addEventListener('focus', showBubble);
+            ele.addEventListener('blur', () => scheduleHide(120));
+            wrap.addEventListener('mouseenter', showBubble);
+            wrap.addEventListener('mouseleave', () => !dragging && scheduleHide(120));
+
+            // 供外部 attr.value / disabled 更新时同步自定义视图
+            ele.__ksaRangeSync = render;
+            requestAnimationFrame(render);
+            render();
+        }, 'attr.value attr.min attr.max attr.step attr.disabled');
+
+        //美化复选框，并同步选中状态与 change 事件
         $.render('input[type="ks-checkbox"], input[ks-type="checkbox"]', function (ele) {
             const t = $(ele), at = t.attr();
             const txt = at.text ? '<em>' + at.text + '</em>' : '';
             t.attr({'type': 'checkbox'});
-            t.wrap($.tag('label',{type : 'checkbox', class : 'ks-checkbox', 'icon': at.icon, 'style':at.style, color:at.color}));
+            t.wrap($.tag('label',{type : 'checkbox', class : 'ks-checkbox', 'icon': at.icon, 'style':at.style, color:at.color, size:at.size}));
             t.after('<i>' + txt + '</i>');
             //最大选择数量支持
             const area = t.parent().parent();
@@ -4285,11 +5265,12 @@
             });
         });
 
+        //渲染全选复选框，并联动同组复选框的选中状态
         $.render('input[type="ks-checkbox-all"], input[ks-type="checkbox-all"]', function (ele) {
             const t = $(ele), at = t.attr();
             const txt = at.text ? '<em>' + at.text + '</em>' : '';
             t.attr({'type': 'checkbox', 'ischeckall': 1});
-            t.wrap($.tag('label',{type : 'checkbox', class : 'ks-checkbox', 'icon': at.icon, 'style':at.style, color:at.color}));
+            t.wrap($.tag('label',{type : 'checkbox', class : 'ks-checkbox', 'icon': at.icon, 'style':at.style, color:at.color, size:at.size}));
             t.after('<i>' + txt + '</i>');
 
 
@@ -4331,6 +5312,7 @@
 
         });
 
+        //把复选框渲染为开关，并维护隐藏域中的 0/1 值
         $.render('input[type="ks-switch"], input[ks-type="switch"]', function (ele) {
             const t = $(ele), at = t.attr();
             const val = t.checked() ? 1 : 0;
@@ -4343,7 +5325,7 @@
             }
             t.attr('type', 'checkbox').removeAttr('name');
 
-            t.wrap($.tag('label',{type : 'switch', class : 'ks-switch', 'icon': at.icon, 'style':at.style, color:at.color}));
+            t.wrap($.tag('label',{type : 'switch', class : 'ks-switch', 'icon': at.icon, 'style':at.style, color:at.color, size:at.size}));
 
             t.after('<i>' + txt + '</i><input type="hidden" ' + name + ' value="' + val + '">');
 
@@ -4354,11 +5336,17 @@
             });
         });
 
-        $.render('input[type="ks-number"], input[ks-type="number"]', function (ele) {
+        //数字输入框：处理步进按钮、最小/最大值和小数位
+        $.render('input[type="ks-number"], input[ks-type="number"], input[data-ksa-number-bound="1"]', function (ele, isMonitor) {
             ele = $(ele);
+            if (ele[0].dataset.ksaNumberBound === '1') {
+                ele[0].__ksaNumberSync && ele[0].__ksaNumberSync();
+                return;
+            }
+            ele[0].dataset.ksaNumberBound = '1';
             const at = ele.attr();
             ele.attr('type', 'number').addClass('ks-input');
-            ele.wrap($.tag('span',{type : 'number', class : 'ks-input ks-input-arrow', 'icon': at.icon, 'style':at.style}));
+            ele.wrap($.tag('span',{type : 'number', class : 'ks-input ks-input-arrow', size:at.size, 'icon': at.icon, 'style':at.style}));
 
             ele.after('<span data-digit="down" icon="subtract"></span><span data-digit="up" icon="add"></span>');
 
@@ -4366,17 +5354,17 @@
             ele.val() == '' && !attrs.placeholder && ele.val(attrs.min || 0);
             const ef = ele.parent();
             !ef.hasClass('ks-input-arrow') && ef.addClass('ks-input-arrow');
-            const //input最小值
-                  min = $.floatval(attrs.min) || 0,
-                  //input最大值
-                  max = $.floatval(attrs.max) || 0,
-                  //input步进值
-                  step = $.floatval(attrs.step) || 0,
-                  n = step && step.toString().indexOf('.') != -1 ? step.toString().split('.')[1].length : 0; //step有多少小数位 踏马的js精度
-            //计算 并写input  x[0=+ 1=-]
+            //计算 并写input x[0=+ 1=-]；min/max/step 在属性更新后即时读取
             function r(x) {
+                const currentAttrs = ele.attr();
+                const min = $.floatval(currentAttrs.min) || 0;
+                const max = parseFloat(currentAttrs.max);
+                const hasMax = !isNaN(max);
+                const step = $.floatval(currentAttrs.step) || 0;
+                const n = step && step.toString().indexOf('.') != -1 ? step.toString().split('.')[1].length : 0;
                 let v =  ele.val();
-                const isZ = v.length >1 && v.substr(0,1) === '0';
+                //仅保留 08 这类整数的前导零；0.2 等小数不能再补成 00.3
+                const isZ = /^0\d+$/.test(v);
                 v = $.floatval(v) || 0;
                 if (x == 'up') {
                     if (step) {
@@ -4393,39 +5381,41 @@
                 }
                 v = n > 0 ? v.toFixed(n) : v; //去踏马的精度问题 再骂一次加深印象
                 v = v < min ? min : v; //最小值限制
-                v = max && v > max ? max : v; //最大值限制
+                v = hasMax && v > max ? max : v; //最大值限制（包括 max=0）
                 v = v <=9 && isZ ? '0'+v : v;
                 ele.val(v).trigger('input').trigger('change');
             }
 
-            let S, S1;
-            //鼠标按下处理
-            const evn = $.isMobile ? 'touchstart touchend' : 'mousedown mouseup';
-            ef.find('*[data-digit]').on(evn, function (e) {
-
-                const i = $(this).data('digit'); //取i标签当前索引
-                if ($.inArray(e.type, ['mousedown', 'touchstart'])) {
-                    r(i); //按下 计算一次
-                    //x时间内未松开鼠标 则一直计算
-                    S = setTimeout(function () {
-                        S1 = setInterval(function () {
-                            r(i);
-                        }, 60);
+            ef.find('*[data-digit]').each(function () {
+                const btn = this, $btn = $(btn);
+                let delayTimer, repeatTimer;
+                const stop = function () {
+                    clearTimeout(delayTimer);
+                    clearInterval(repeatTimer);
+                    $(document).off('mouseup.ksNumberHold touchend.ksNumberHold touchcancel.ksNumberHold', stop);
+                };
+                $btn.on($.isMobile ? 'touchstart' : 'mousedown', function (e) {
+                    const i = $btn.data('digit');
+                    stop();
+                    r(i);
+                    delayTimer = setTimeout(function () {
+                        repeatTimer = setInterval(function () { r(i); }, 60);
                     }, 250);
-
-                    //鼠标松开后释放自动计算事件
-                } else {
-                    ele.change();
-                    clearInterval(S1);
-                    clearTimeout(S);
-                }
+                    $(document).on($.isMobile ? 'touchend.ksNumberHold touchcancel.ksNumberHold' : 'mouseup.ksNumberHold', stop);
+                    e.preventDefault();
+                });
             });
-        });
+            ele[0].__ksaNumberSync = function () {
+                ef[0].classList.toggle('ks-number-disabled', !!ele[0].disabled);
+            };
+            ele[0].__ksaNumberSync();
+        }, 'attr.value attr.min attr.max attr.step attr.disabled');
 
+        //渲染日期输入框的图标、包装结构和日期选择入口
         $.render('input[type="ks-date"], input[ks-type="date"]' , function (ele) {
             const t = $(ele), at = t.attr();
             t.attr('type', 'text');
-            t.wrap($.tag('span',{type : 'date', class : 'ks-input', 'icon': at.icon, 'style':at.style}));
+            t.wrap($.tag('span',{type : 'date', class : 'ks-input ks-date', size:at.size, 'icon': at.icon, 'style':at.style}));
             if (!at.icon && !at.iconleft && !at.iconright) {
                 at.iconright = 'calendar';
             }
@@ -4438,23 +5428,14 @@
             });
         });
 
-        $.render('input[type="ks-color"], input[ks-type="color"]', function (ele) {
+        //渲染文本、电话类输入框的标签、图标、单位及扩展功能
+        $.render('input[type="ks-text"], input[type="ks-tel"], input[ks-type="text"], input[ks-type="tel"]', function (ele) {
             const t = $(ele), at = t.attr();
-            t.attr('type', at.type.substr(3));
-            if(at.label){
-                ks_input_group(t);
-            }else{
-                t.wrap($.tag('label',{type : 'color', class : 'ks-input-color', 'icon': at.icon, 'style':at.style}));
-            }
-        });
-
-        $.render('input[type="ks-text"], input[type="ks-tel"], input[ks-type="tel"], input[ks-type="tel"]', function (ele) {
-            const t = $(ele), at = t.attr();
-            t.attr('type', at.type.replace('ks-', ''));
+            if (at.type) t.attr('type', at.type.replace('ks-', ''));
             if(at.label || at.unit){
                 ks_input_group(t);
             }
-            t.wrap($.tag('label',{type : 'text', class : 'ks-input', 'icon': at.icon, 'style':at.style}));
+            t.wrap($.tag('label',{type : 'text', class : 'ks-input', size:at.size, 'icon': at.icon, 'style':at.style}));
             (at.icon || at.iconleft) && t.before('<left icon="' + (at.icon || at.iconleft) + '"></left>');
             at.iconright && t.before('<right icon="' + at.iconright + '"></right>');
             if($.isset(at.clear)) {
@@ -4499,6 +5480,7 @@
                                 content : '请稍后...',
                                 closeBtn : 0,
                                 bodyOver : false, //body不需要裁切
+                                //联想层插入后记录 ID、请求匹配数据并渲染可选项
                                 init : function (layer) {
                                     intxtLayerID = layer.layerID;
                                     $.API(at.api, {keyword:inputVal}, function(res){
@@ -4522,10 +5504,11 @@
             }
         });
 
+        //为密码输入框添加可见性切换按钮
         $.render('input[type="ks-password"], input[ks-type="password"]', function (ele) {
             const t = $(ele), at = t.attr();
             t.attr('type', 'password');
-            t.wrap($.tag('span',{type : 'password', class : 'ks-input ks-password', 'style':at.style})).removeAttr('icon');
+            t.wrap($.tag('span',{type : 'password', class : 'ks-input ks-password', size:at.size, 'style':at.style})).removeAttr('icon');
 
             t.before('<right icon="eye-off" active></right>');
             t.prevAll('right[active]').click(function () {
@@ -4541,13 +5524,28 @@
             });
         });
 
-        $.render('input[type="ks-color"], input[ks-type="color"]', function (ele, isMonitor, monitorType) {
+        //初始化颜色输入框并绑定取色面板；同选择器只保留这一条规则
+        $.render('input[type="ks-color"], input[ks-type="color"], input[data-ksa-color-bound="1"]', function (ele, isMonitor, monitorType) {
             const t = $(ele), at = t.attr();
+            if (isMonitor) {
+                if (monitorType === 'attr.value') {
+                    const color = t.attr('value') || t.val();
+                    if (t.val() !== color) t.val(color);
+                    if (t.parent().attr('value') !== color) t.parent().attr('value', color);
+                    t.parent().find('> span').first().css('background', color);
+                }
+                return;
+            }
+            if (t[0].dataset.ksaColorBound === '1') return;
+            t[0].dataset.ksaColorBound = '1';
             if(!isMonitor){
                 t.attr('type', 'text');
-                t.wrap($.tag('span',{type : 'password', class : 'ks-input ks-input-color', 'style':at.style, value:''}));
+                if(at.label){
+                    ks_input_group(t);
+                }
+                t.wrap($.tag('span',{type : 'text', class : 'ks-input ks-input-color', 'style':at.style, size:at.size, value:''}));
 
-                t.before('<span></span>');
+                t.before('<span role="button" tabindex="0" aria-label="选择颜色"></span>');
                 let parent = t.parent();
                 let color = t.val();
                 if(color){
@@ -4558,6 +5556,12 @@
                     t.val(color).attr('value', color);
                     t.trigger('change');
                 });
+                parent.children('span').first().on('keydown', function (event) {
+                    if(event.key === 'Enter' || event.key === ' '){
+                        event.preventDefault();
+                        parent.click();
+                    }
+                });
 
                 t.change(function(){
                     let color = t.val();
@@ -4567,12 +5571,13 @@
                 });
             }
 
-        });
+        }, 'attr.value');
 
+        //渲染多行文本框，并按需处理自动增高、字数和图标
         $.render('textarea[type="ks-textarea"], textarea[ks-type="textarea"]', function (ele) {
             const t = $(ele), at = t.attr();
             t.removeAttr('type');
-            t.wrap('<span class="ks-input"></span>');
+            t.wrap($.tag('span', {class: 'ks-input', size: at.size}));
             t.wrap('<label class="ks-pos"></label>');
 
             const maxlength = parseInt(t.attr('maxlength'));
@@ -4596,19 +5601,23 @@
             }
         });
 
+        //把地区输入框初始化为省市区选择组件，并同步禁用状态
         $.render('input[type="ks-area"], input[ks-type="area"]' , function (t) {
 
             const Fd = ['province', 'city', 'area', 'town'];
             t = $(t);
+            const name = t.attr('name');
             t.attr({
                 'type' : 'hidden',
                 'name' : ''
-            }).wrap('<ks-area ' + (t.disabled() ? 'disabled' : '') + '></ks-area>');
+            }).wrap($.tag('ks-area', {
+                disabled : t.disabled() ? true : null,
+                size : t.attr('size')
+            }));
 
             const attrs = t.attr();
-            let maxlevel = 0;
+            let maxlevel = attrs.maxlevel == null ? 0 : Number(attrs.maxlevel);
             let h = '';
-            const name = attrs.name;
 
             $.loop(Fd, function (val, k) {
                 let v = attrs[val];
@@ -4621,10 +5630,11 @@
                          v[1] +
                          '</span>';
                 }
-                if ($.isset(v)) {
+                if (attrs.maxlevel == null && $.isset(v)) {
                     maxlevel++;
                 }
             });
+            if (!maxlevel) maxlevel = 4;
             t.after(h);
             t.parent().click(function () {
                 const obj = $(this);
@@ -4650,10 +5660,13 @@
                     obj.removeAttr('province city area town');
 
                     const valueAttr = {};
+                    obj.children('span[level]').remove();
                     $.loop(dt.data, function (val) {
                         const tname = name ? name + '[' + val.field + ']' : val.field;
                         valueAttr[val.field] = val.id + ':' + val.name;
-                        obj.children('span[level="' + val.level + '"]').html(val.name + '<input type="hidden" name="' + tname + '[id]" value="' + val.id + '"><input type="hidden" name="' + tname + '[name]" value="' + val.name + '">');
+                        const levelSpan = $('<span level="' + val.level + '"></span>');
+                        levelSpan.html(val.name + '<input type="hidden" name="' + tname + '[id]" value="' + val.id + '"><input type="hidden" name="' + tname + '[name]" value="' + val.name + '">');
+                        obj.append(levelSpan);
                     });
                     input.attr(valueAttr);
                 }, maxlevel, attrs.api);
@@ -4666,6 +5679,7 @@
 
         });
 
+        //渲染图片选择、预览、压缩上传及已上传图片列表
         $.render('input[type="ks-pic"], input[ks-type="pic"]', function(t){
             t = $(t);
             const attrs = t.attr();
@@ -4707,6 +5721,7 @@
 
             }
 
+            //把上传返回的图片列表插入预览区并维护多图数量限制
             function _inset(picList){
                 let h = '';
                 if(isMultiple){
@@ -4756,23 +5771,30 @@
                     if (attrs.zoom || attrs.zoomwidth || attrs.zoomheight) {
                         parentTag.attr('uploading', true);
                         $.imgZoom(this, (attrs.zoomwidth || 1920), (attrs.zoomheight || 1080), function (blob) {
-                            $.upload('upload', blob, attrs.api, function (dt) {
+                            const done = function () {
                                 parentTag.removeAttr('uploading');
+                                parentTag.css('--progress', '0%');
+                            };
+                            $.upload('upload', blob, attrs.api, function (dt) {
+                                done();
                                 dt && $.isObject(dt) && dt.List && _inset(dt.List);
                             }, function(progress){
                                 parentTag.css('--progress', progress+'%');
-                            });
+                            }, done);
                         });
                     } else {
                         parentTag.attr('uploading', true);
-                        $.upload('upload', t[0], attrs.api, function (dt) {
+                        const done = function () {
                             parentTag.removeAttr('uploading');
-                            t.val('');
                             parentTag.css('--progress', '0%');
+                        };
+                        $.upload('upload', t[0], attrs.api, function (dt) {
+                            done();
+                            t.val('');
                             dt && $.isObject(dt) && dt.List && _inset(dt.List);
                         }, function(progress){
                             parentTag.css('--progress', progress+'%');
-                        });
+                        }, done);
                     }
                 }
             });
@@ -4782,6 +5804,7 @@
             });
         });
 
+        //渲染单文件或多文件选择按钮，处理扩展名校验、上传和文件值
         $.render('input[type="ks-file"], input[type="ks-files"], input[ks-type="file"], input[ks-type="files"]', function(t, isMonitor){
             t = $(t);
             let attrs = t.attr();
@@ -4806,6 +5829,7 @@
             if(!attrs.style){
                 attrs.style = {};
             }
+            //把上传返回的文件 ID 写入隐藏域并清空文件选择框
             function _inset(picList){
 
                 let h = '';
@@ -4820,10 +5844,14 @@
                 t.removeAttr('name');
             }
             attrs.style['--progress'] = '0';
-            t.wrap($.tag('label',{class:'ks-file', style : attrs.style}));
+            t.wrap($.tag('label',{class:'ks-file', size:attrs.size, style : attrs.style}));
             t.after('<span class="ks-input-title" icon="upload-cloud-2">'+tit+'</span><span class="_set_input"></span>');
             let parentTag = t.parents('.ks-file');
             t.change(function(){
+                if (!this.files.length) {
+                    t.val('');
+                    return;
+                }
                 let name = this.files[0].name;
                 if(name.length > maxlen){
                     name = '...'+name.substring(name.length - maxlen);
@@ -4837,15 +5865,18 @@
                 if(attrs.api) {
                     parentTag.attr('uploading', true);
                     parentTag.attr('progress', '0');
-                    $.upload('upload', t[0], attrs.api, function (dt) {
+                    const done = function () {
                         parentTag.removeAttr('uploading');
                         parentTag.removeAttr('progress');
                         parentTag.css('--progress', '0%');
+                    };
+                    $.upload('upload', t[0], attrs.api, function (dt) {
+                        done();
                         dt && $.isObject(dt) && dt.List && _inset(dt.List);
                     }, function(progress){
                         parentTag.css('--progress', progress+'%');
                         parentTag.attr('progress', progress);
-                    });
+                    }, done);
                 }
             });
             t.DOMchange('val', function(val){
@@ -4896,7 +5927,7 @@
             const dom = $('<div class="ks-table-fixed-header ks-flex" vertical style="height: 100%;"><div class="ks-table-header"></div><div class="ks-table-body" style="overflow-y: scroll; flex: 1; height: 100%;"></div></div>');
 
             const rowCols = ele.find('tr').eq(0).children();
-            const rowColsNum = rowCols.length - 1;
+            const rowColsNum = rowCols.length - 1; //首行最后一个单元格索引；生成 col 和写入宽度均按原逻辑跳过它
 
             let colgroup = '<colgroup>';
             rowCols.each(function (index, el) {
@@ -4917,22 +5948,68 @@
             dom.find('.ks-table-header > table > thead > tr').append(scrollTd);
             if(fixedHeight > 0){
                 dom.find('.ks-table-body').css('max-height', fixedHeight);
-            }else{
+            }
+            {
+                //按首行单元格宽度同步表格各列百分比宽度；先集中读取布局，再统一写 col，避免读写交替触发强制同步布局
                 function _runFunc(){
-                    let colObj = dom.find('colgroup > col');
-                    allWidth = ele.width(true); //总宽度值
+                    const colObj = dom.find('colgroup > col');
+                    allWidth = ele.width(true); //总宽度值，保持原百分比公式的分母
+                    const measured = []; //{index,width} 保存首行单元格原始列序号与宽度，读取阶段不写任何列样式
                     ele.find('tr').eq(0).children().each(function (index, el) {
-                        if (index === rowColsNum) {
+                        //先读取全部首行单元格（包括稍后跳过的末列），保证后续写入前完成布局读取
+                        measured.push({ index : index, width : $(el).width(true) });
+                    });
+                    for (let i = 0; i < measured.length; i++) {
+                        const item = measured[i];
+                        if (item.index === rowColsNum) {
+                            continue; //保持原跳过规则：最后一个单元格不参与 col 百分比写入
+                        }
+                        const w = item.width / allWidth * 100;
+                        //dom 中表头在前，前半组 col 属于表头；按表体首行宽度同步表头，表体 colgroup 保持原样
+                        colObj.eq(item.index).css('width', `${w}%`);
+                    }
+                    const headerTable = dom.find('.ks-table-header > table')[0];
+                    if (headerTable) {
+                        headerTable.style.width = ele[0].getBoundingClientRect().width + 'px';
+                        headerTable.style.minWidth = ele[0].style.minWidth || '';
+                    }
+                }
+                let resizeQueued = false; //是否已有一帧/一个延时任务等待执行，用于合并同一帧内的多次 resize
+                //将窗口尺寸变化合并到下一帧；不支持 rAF 时用 setTimeout 按约一帧的间隔降级
+                function _scheduleResize(){
+                    if (resizeQueued) return;
+                    resizeQueued = true;
+                    const run = function () {
+                        resizeQueued = false;
+                        if (!$.isIndom(ele[0])) {
+                            //表格已移除时不再读取布局，并解绑本实例的 resize 处理，避免遗留监听
+                            $(window).off('resize', _scheduleResize);
                             return;
                         }
-                        let tdW = $(el).width(true);
-                        const w = tdW / allWidth * 100;
-                        colObj.eq(index).css('width', `${w}%`)
-                    });
+                        _runFunc();
+                    };
+                    if (window.requestAnimationFrame) {
+                        window.requestAnimationFrame(run);
+                    } else {
+                        window.setTimeout(run, 16); //兼容不支持 requestAnimationFrame 的环境，16ms 约为一帧
+                    }
                 }
                 _runFunc();
-                $(window).resize(_runFunc);
+                $(window).resize(_scheduleResize);
             }
+            const headerBox = dom.find('.ks-table-header')[0];
+            const headerTable = headerBox.querySelector('table');
+            const bodyBox = dom.find('.ks-table-body')[0];
+            //表头表格保持与表体相同的内容宽度；隐藏容器不显示横向滚动条，只跟随表体滚动
+            function syncHeaderWidth() {
+                headerTable.style.width = ele[0].getBoundingClientRect().width + 'px';
+                headerTable.style.minWidth = ele[0].style.minWidth || '';
+                headerBox.scrollLeft = bodyBox.scrollLeft;
+            }
+            syncHeaderWidth();
+            bodyBox.addEventListener('scroll', function () {
+                headerBox.scrollLeft = bodyBox.scrollLeft;
+            });
         });
 
 
@@ -4958,21 +6035,34 @@
         //自定义组件 重置按钮
         $.render('ks-btn[reset]', function (dom) {
             dom = $(dom);
+            if (dom[0].__ksaResetBound) return;
+            dom[0].__ksaResetBound = true;
             const resets = dom.attr('reset');
-            dom.attr('reset', '');
+            dom.removeAttr('reset');
             let form = resets ? $(resets) : dom.parents('form');
             if (!form.length) {
                 form = dom.parents('ks-form');
             }
             if (form.length) {
                 dom.click(function () {
-                    form.find('input:not([type="hidden"]), textarea').val('');
+                    form.find('input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), textarea').val('');
+                    form.find('input[type="checkbox"], input[type="radio"]').each(function (_, ele) {
+                        const input = $(ele);
+                        const needNativeChange = ele.type === 'radio' || input.parent().hasClass('ks-switch');
+                        input.checked(false);
+                        //普通 checkbox 的 DOMchange 已转发 change；radio/switch 需补一次原生 change
+                        needNativeChange && ele.dispatchEvent(new Event('change', {bubbles: true}));
+                    });
                     form.find('select').each(function(_, ele){
                         ele.selectedIndex = 0; // 将选择设置回初始状态
                         let el = $(ele);
                         el.val(el.children('option').eq(0).attr('value'));
                         el.trigger('change');
                     });
+                    form.find('input[type="range"]').each(function (_, ele) {
+                        ele.__ksaRangeSync && ele.__ksaRangeSync();
+                    });
+                    form.find('.ks-input-color > input').trigger('change');
                 });
             }
         });
@@ -5022,15 +6112,13 @@
         //自定义组件 价格标签
         $.render('ks-price', function (ele) {
             ele = $(ele);
+            //格式化价格的货币符号、小数和千分位结构
             function _inup(v){
-
-                const txtele = ele.contents();
-                let txt = v ? v : txtele.eq(0).text().trim();
+                const hasValue = v !== undefined && v !== null && v !== '';
+                let txt = hasValue ? v : ele[0].textContent.trim();
                 txt = txt.toString();
-                txtele.map(function(){
-                    this.textContent = '';
-                });
-                txtele.nextAll('', 1).remove();
+                //value/unit 更新时整体重建，避免旧 unit、small 和文本节点残留
+                ele.empty();
                 txt = txt.replace(/([^\s0-9\.]+)/gi, '<unit>$1</unit>');
                 txt = txt.replace(/(\.[0-9]+)/g, '<small>$1</small>');
 
@@ -5078,16 +6166,21 @@
                 }
             }
             if(!isMonitor || monitorType == 'attr.size'){
-                if(attrs.size){
-                    content.removeClass('ks-p ks-p2 ks-p1');
-                    if(attrs.size == 'small'){
-                        content.removeClass('ks-p ks-p2 ks-p1').addClass('ks-p2');
-                        title.length && title.attr('class', 'ks-ptb1 ks-plr2 ks-f2');
-                    }else if(attrs.size == 'mini'){
-                        content.removeClass('ks-p ks-p2 ks-p1').addClass('ks-p1');
-                        title.length && title.attr('class', 'ks-p1  ks-f1');
-                    }
+                if (!cardInitialClass.has(content[0])) {
+                    cardInitialClass.set(content[0], content[0].className);
+                }
+                content.removeClass('ks-p ks-p2 ks-p1');
+                if(attrs.size == 'small'){
+                    content.addClass('ks-p2');
+                    title.length && title.attr('class', 'ks-ptb1 ks-plr2 ks-f2');
+                }else if(attrs.size == 'mini'){
+                    content.addClass('ks-p1');
+                    title.length && title.attr('class', 'ks-p1  ks-f1');
                 }else{
+                    const initialClass = cardInitialClass.get(content[0]);
+                    initialClass && initialClass.split(/\s+/).forEach(function (name) {
+                        if (name) content.addClass(name);
+                    });
                     title.length && title.attr('class', 'ks-ptb2 ks-plr3 ks-f3');
                 }
             }
@@ -5136,8 +6229,9 @@
         //自定义组件 分页器渲染
         $.render('ks-page', function (ele, isMonitor, monitorType) {
             let total, pageNum;
+            //跳转到指定页，更新页码、按钮边界、输入框和 change 事件
             function _pgTo(val, isInit) {
-                if (ele.disabled() || val == ele[0].value) {
+                if (ele.disabled() || (!isInit && val == ele[0].value)) {
                     return;
                 }
                 if (val === 'prev') {
@@ -5155,7 +6249,9 @@
                 ele.children('ks-page-next').disabled(val === total);
                 ele.children('ks-page-last').disabled(val > total - pageNum / 2);
 
-                ele.attr('current', val);
+                if (String(ele.attr('current')) !== String(val)) {
+                    ele.attr('current', val);
+                }
                 ele[0].value = val;
                 let startPg = val - ((pageNum - 1) / 2);
                 const endPg = total - pageNum + 1;
@@ -5166,18 +6262,17 @@
                     startPg++;
                 });
                 ele.children('a[value="' + val + '"]').active(true).siblings('a').active(false);
-                ele.find('.ks-input-group > input').val(val);
+                ele.find('ks-input-group > input').val(val);
                 !isInit && ele.trigger('change');
             }
 
             ele = $(ele);
-            //current 由内部写入 只同步状态 不重建
+            //外部更新 current 时复用同一套页码窗口与边界同步；内部写入时新旧值相同，直接返回
             if (isMonitor && monitorType === 'attr.current') {
+                total = parseInt(ele.attr('total') || 0);
+                pageNum = parseInt(ele.attr('numbers') || 5);
                 const now = parseInt(ele.attr('current') || 1);
-                ele.children('a').active(false);
-                ele.children('a[value="' + now + '"]').active(true);
-                ele.find('.ks-input-group > input').val(now);
-                ele[0].value = now;
+                _pgTo(now, true);
                 return;
             }
             total = parseInt(ele.attr('total') || 0);
@@ -5244,6 +6339,7 @@
 
         });
 
+        //初始化底部导航与内容面板的联动、激活和链接跳转
         $.render('ks-navbar', function (ele) {
             ele = $(ele);
             const ks = ele.parent('ks');
@@ -5252,7 +6348,7 @@
                 const navbarItem = ele.children('ks-navbar-item');
                 const contents = ks.children('ks-content').children('ks-navbar-content');
 
-                //显示底部导航对应的内容区
+                //按导航 key 切换对应内容面板
                 function _navbarContentShow(el, key) {
                     contents.filter('[key="' + key + '"]').show().siblings().hide();
                 }
@@ -5296,6 +6392,7 @@
         $.render('ks-tab', function (ele) {
             ele = $(ele);
 
+            //把指定索引的页签标题设为活动状态
             function _titleStatus(N) {
                 N = N >= 0 ? N : 0;
                 title_item.eq(N).active(true).siblings().active(false);
@@ -5335,6 +6432,7 @@
             contentBox.addClass('ks-clear');
 
 
+            //切换到指定页签内容，触摸模式下平移内容轨道
             function  _play(N) {
                 N = parseInt(N || 0);
                 moveX = (0 - eleWidth * N);
@@ -5350,6 +6448,7 @@
                 const ths = $(this);
                 if(ths.active()){
                     const i = ths.index();
+                    currIndex = i;
                     _play(i);
                     //ths.trigger('click'); //触发标题当前项click事件 暂时注释 会与tpl @事件冲突造成2次触发2021年1月23日 03:15:16
                 }
@@ -5435,6 +6534,7 @@
             }, function () {});
         });
 
+        //按 value 渲染进度条及进度文字位置，并响应进度更新
         $.render('ks-progress', function (ele) {
             let el = $(ele);
             if(!el.length){
@@ -5464,6 +6564,7 @@
             });
         }, 'attr.value');
 
+        //初始化公告滚动组件并读取滚动时间配置
         $.render('ks-announcement', function (ele) {
             let el = $(ele);
             let attr = el.attr();
@@ -5512,7 +6613,7 @@
 
     })();
 
-    //开始渲染流程
+    //开始渲染流程并扫描已有 DOM
     _KSArenderStart();
 
 })(KSA);
