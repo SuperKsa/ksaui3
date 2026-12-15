@@ -9,12 +9,21 @@
  * Author : ksaos.com && cr180.com(Mr Wu -  ChenJun)
  * Update : 2020年7月29日
  */
+/**
+ * 输出调试日志，参数与 console.log 一致
+ * @param {...*} data 需要输出的内容
+ */
 function debug(data) {
     console.log.apply(this, arguments);//debug
 }
 
-const consoleGroupN = {};
+const consoleGroupN = Object.create(null);
 
+/**
+ * 开始计时，并返回结束计时函数；相同 key 的多次调用分别编号
+ * @param {String} key 计时标识
+ * @returns {Function} 调用后结束并输出计时
+ */
 function debugTime(key) {
     consoleGroupN[key] = consoleGroupN[key] >= 0 ? consoleGroupN[key] + 1 : 0;
     key = key + '-' + consoleGroupN[key];
@@ -24,10 +33,54 @@ function debugTime(key) {
     };
 }
 
+/**
+ * 创建 KSA 选择器、实例方法与静态工具方法
+ * @param {Document} document 当前文档对象
+ * @param {undefined} undefined 固定为 undefined，避免旧环境改写
+ * @param {Object} K 实例方法承载对象，函数内部会初始化为原型对象
+ * @returns {Function} $ 选择器及工具函数
+ */
 function $_KSA_$(document, undefined, K) {
     "use strict";
-    //on绑定事件时的索引
-    const bindEventData = {};
+    // on 绑定事件时的登记表：DOM/对象 -> 完整事件名（含命名空间）-> 监听记录
+    const bindEventData = new WeakMap();
+    const objectIDs = new WeakMap();
+
+    /**
+     * 移除节点上由 KSA 登记的事件
+     * @param {HTMLElement} ele 目标元素
+     */
+    function cleanNodeEventData(ele) {
+        // 清理是只读查询：从未绑定事件的节点无需创建登记项。
+        const events = bindEventData.get(ele);
+        if (events) {
+            for (const eventName in events) {
+                const eventType = nativeEventName(eventName);
+                const listeners = events[eventName];
+                for (let i = 0; i < listeners.length; i++) {
+                    const record = listeners[i];
+                    if (record) {
+                        ele.removeEventListener(eventType, record.listener, record.useCapture);
+                    }
+                }
+            }
+            bindEventData.delete(ele);
+        }
+        delete ele.KSADOMchangeEvent;
+    }
+
+    /**
+     * 清理后代节点的 KSA 事件，remove 时同时清理根节点
+     * @param {HTMLElement} root 遍历根节点
+     * @param {Boolean} includeRoot 是否包含根节点
+     */
+    function cleanDomEventData(root, includeRoot) {
+        const nodes = root.nodeType === 1 ? $(root).find('*') : $();
+        includeRoot && nodes.push(root);
+        nodes.each(function () {
+            cleanNodeEventData(this);
+        });
+    }
 
     /**
      * 给事件对象统一加上阻止冒泡事件
@@ -49,28 +102,28 @@ function $_KSA_$(document, undefined, K) {
     //浏览器不会单独解析table某个标签，它们必须有规则的在一起
     //所以需要针对table做单独的处理
     const wrapMap = {
-        thead : [1, "<table>", "</table>"],
-        col : [2, "<table><colgroup>", "</colgroup></table>"],
-        tr : [2, "<table><tbody>", "</tbody></table>"],
-        td : [3, "<table><tbody><tr>", "</tr></tbody></table>"],
-        _default : [0, "", ""]
+        thead: [1, "<table>", "</table>"],
+        col: [2, "<table><colgroup>", "</colgroup></table>"],
+        tr: [2, "<table><tbody>", "</tbody></table>"],
+        td: [3, "<table><tbody><tr>", "</tr></tbody></table>"],
+        _default: [0, "", ""]
     };
     wrapMap.tbody = wrapMap.tfoot = wrapMap.colgroup = wrapMap.caption = wrapMap.thead;
     wrapMap.th = wrapMap.td;
+    // 从 HTML 片段中提取首个标签名，供 wrapMap 选择正确的表格/列表包裹结构
     const rtagName = (/<([a-z][^\/>\x20\t\r\n\f]*)/i);
 
     /**
-     * 字符串转虚拟dom
-     * @param code
-     * @returns {ActiveX.IXMLDOMNodeList | NodeListOf<ChildNode>}
+     * 将 HTML 字符串转换为 DOM 节点数组，并处理其中的 script 标签
+     * @param {String} code HTML 源码
+     * @param {Boolean} [isEle] 为 true 时过滤文本节点和注释节点
+     * @returns {Array<Node>} 创建出的节点数组
      */
     function createDom(code, isEle) {
-        const fragment = document.createDocumentFragment();
         const tag = (rtagName.exec(code) || ["", ""])[1].toLowerCase();
         const wrap = wrapMap[tag] || wrapMap._default;
-        //创建虚拟dom并写入字符串
-        //const dom = document.createRange().createContextualFragment(code);
-        let dom = fragment.appendChild(document.createElement("div"));
+        // 创建临时容器并写入字符串；返回前只保留目标节点。
+        let dom = document.createElement("div");
         dom.innerHTML = wrap[1] + code + wrap[2];
         let j = wrap[0];
         while (j--) {
@@ -79,12 +132,11 @@ function $_KSA_$(document, undefined, K) {
 
         //script的处理
         const //等待上一次script标签完成加载后需要执行的code
-        globalScriptEvent = {}; //上一次存在src属性的script标签标记
+            globalScriptEvent = {}; //上一次存在src属性的script标签标记
 
         const //存在src属性的script标签 队列，load成功后自动删除
-        scriptLoadCallback = {};
+            scriptLoadCallback = {};
 
-        let scriptSrcLast;
         let scriptSrcLastID;
         $(dom).find('script').map(function (ele) {
             const script = document.createElement('script');
@@ -103,7 +155,6 @@ function $_KSA_$(document, undefined, K) {
                         });
                     }
                 };
-                scriptSrcLast = script;
                 scriptSrcLastID = scriptID;
             }
             if (scriptSrcLastID) {
@@ -127,7 +178,12 @@ function $_KSA_$(document, undefined, K) {
         return eles;
     }
 
-    $.getScript = function(url, callFun){
+    /**
+     * 动态加载 JavaScript 文件
+     * @param {String} url 脚本地址
+     * @param {Function} [callFun] 加载完成后的回调
+     */
+    $.getScript = function (url, callFun) {
         const script = document.createElement('script');
         script.src = url;
         script.onload = function () {
@@ -136,7 +192,12 @@ function $_KSA_$(document, undefined, K) {
         $('head').append(script);
     }
 
-    $.getCSS = function(url, callFun){
+    /**
+     * 动态加载 CSS 样式文件
+     * @param {String} url 样式文件地址
+     * @param {Function} [callFun] 加载完成后的回调
+     */
+    $.getCSS = function (url, callFun) {
         const script = document.createElement('link');
         script.rel = 'stylesheet';
         script.type = 'text/css';
@@ -235,6 +296,26 @@ function $_KSA_$(document, undefined, K) {
         return rdom;
     }
 
+    /**
+     * 按集合顺序收集所有直接子节点，包含文本和注释节点。
+     * @param {K|Array} elements 父节点集合
+     * @returns {Array<Node>} 子节点数组
+     */
+    function collectChildNodes(elements) {
+        const nodes = [];
+        $.loop(elements, function (ele) {
+            $.loop(ele.childNodes, function (node) {
+                nodes.push(node);
+            });
+        });
+        return nodes;
+    }
+
+    /**
+     * 统一整理选择器语法，将 :selected 转为浏览器支持的 :checked
+     * @param {String} selector 原始选择器
+     * @returns {String} 处理后的选择器
+     */
     function selectorStr(selector) {
         if (selector) {
             selector = selector.trim();
@@ -243,10 +324,16 @@ function $_KSA_$(document, undefined, K) {
         return selector;
     }
 
+    /**
+     * 在指定节点内查询全部匹配元素，支持 > 开头的直接子级选择器
+     * @param {Document|Element} dom 查询范围
+     * @param {String} selector CSS 选择器或 ks-selector 名称
+     * @returns {NodeList} 匹配节点集合
+     */
     function selectorAll(dom, selector) {
         selector = selectorStr(selector);
-        if(selector.substr(0,1) =='>'){
-            selector = ':scope '+selector;
+        if (selector.substr(0, 1) == '>') {
+            selector = ':scope ' + selector;
         }
         let ele = dom.querySelectorAll(selector);
         //如果选择器没有找到 尝试查找ks-selector属性
@@ -256,15 +343,25 @@ function $_KSA_$(document, undefined, K) {
         return ele;
     }
 
+    /**
+     * 创建 KSA 集合的快捷入口
+     * @param {String|Node|NodeList|Array|Function|$} [selector] 选择器、DOM、HTML、集合或 ready 回调
+     * @returns {K_S_A} KSA 实例集合
+     */
     function $(selector) {
         return new K_S_A(selector);
     }
 
+    /**
+     * KSA 集合构造函数，将选择器、DOM 或类数组转换为带 length 的实例
+     * @param {*} [selector] 选择器、HTML、DOM、类数组、已有集合或 ready 回调
+     * @constructor
+     */
     function K_S_A(selector) {
         if (selector) {
             if (selector instanceof $) {
                 return selector;
-            } else if ($.isWindow(selector) || $.isDomAll(selector)) {
+            } else if ($.isWindow(selector) || ($.isDomAll(selector) && selector.nodeType)) {
                 selector = [selector];
 
             } else if ($.isString(selector)) {
@@ -288,32 +385,36 @@ function $_KSA_$(document, undefined, K) {
             selector = obj;
             selector.length = length;
         } else {
-            selector = {length : 0};
+            selector = {length: 0};
         }
 
+        this.length = selector.length || 0;
         if (selector.length) {
             $.arrayMerge(this, selector);
-            this.length = selector.length;
         }
         return this;
     }
 
     K_S_A.prototype = $.prototype = K = {};
 
+    /** document/window 的就绪回调队列，避免重复触发 */
+    let DocumentReadyFunction = [];
     /**
      * 文档加载完成后执行代码
      * 与jQuery用法相同
-     * @param callback
-     * @returns {*}
+     * @param {Function} callback 就绪回调
+     * @returns {$} 当前集合
      */
-    let DocumentReadyFunction = [];
     K.ready = function (callback) {
         this.map(function (ele) {
             //如果是document与window的事件 则送到队列中 防止多次触发
             if (ele === document || ele === window) {
-                DocumentReadyFunction.push(function () {
-                    callback.call(ele)
-                });
+                const ready = function () { callback.call(ele); };
+                if (document.readyState === 'loading') {
+                    DocumentReadyFunction.push(ready);
+                } else {
+                    setTimeout(ready, 0);
+                }
             } else {
                 ele.addEventListener('DOMContentLoaded', function () {
                     callback.call(ele);
@@ -325,7 +426,10 @@ function $_KSA_$(document, undefined, K) {
 
 
     /**
-     * 监听dom变化（仅在KSA语法中有效）
+     * 监听一个或多个 KSA DOM 属性变化动作（仅在 KSA 语法中有效）
+     * @param {String} action 动作名，多个以空格分隔，如 val、attr.checked
+     * @param {Function} Callback 变化回调，参数依次为新值和旧值
+     * @returns {$} 当前集合
      */
     K.DOMchange = function (action, Callback) {
         this.map(function (ele) {
@@ -362,23 +466,22 @@ function $_KSA_$(document, undefined, K) {
     /**
      * 克隆一个元素
      * 与jQuery用法相同
-     * @param {boolean} withs 是否需要克隆子元素
-     * @param {boolean} deepWith 是否需要克隆事件
-     * @returns {*|jQuery|HTMLElement}
+     * @param {boolean} withs 是否深克隆子节点，对应 cloneNode 的深度参数
+     * @param {boolean} deepWith 是否同时复制通过 on 绑定的事件
+     * @returns {K} 克隆节点组成的新集合
      */
     K.clone = function (withs, deepWith) {
         const newObj = $();
         this.each(function (index, ele) {
-            const eleID = $.objectID(ele);
-            const events = bindEventData[eleID];
+            const events = bindEventData.get(ele);
             const newEle = ele.cloneNode(withs);
-            $.objectID(newEle, '');
+            // WeakMap 中的 ID 不会随 cloneNode 复制，无需清理旧 expando。
             //复制事件
             if (deepWith && events) {
                 const $newEle = $(newEle);
                 $.loop(events, function (evn, evnName) {
                     $.loop(evn, function (ev) {
-                        $newEle.on(evnName, ev.selector, ev.callback);
+                        ev && $newEle.on(evnName, ev.selector, ev.callback);
                     })
                 });
             }
@@ -389,6 +492,11 @@ function $_KSA_$(document, undefined, K) {
 
 
 // ====================== 创建虚拟DOM ====================== //
+    /**
+     * 将 HTML 字符串转换为单个 DOM；多个根节点时返回节点数组
+     * @param {String} code HTML 源码
+     * @returns {Node|Array<Node>} 单节点或节点数组
+     */
     $.dom = function (code) {
         const dom = createDom(code);
         return dom.length === 1 ? dom[0] : dom;
@@ -408,6 +516,7 @@ function $_KSA_$(document, undefined, K) {
             return;
         }
 
+        // 合并并去重 class，再按新增或删除模式写回
         function _clsrun() {
             const className = ele.getAttribute('class') || '';
             let newClass = {};
@@ -502,6 +611,12 @@ function $_KSA_$(document, undefined, K) {
     }
 
 
+    /**
+     * 读取或设置元素原生 property，多个属性名以空格分隔
+     * @param {String} key 属性名，多个以空格分隔
+     * @param {*} [value] 传入时为写入（null 或空字符串表示删除），省略时为读取
+     * @returns {*} 写入时返回当前集合；读取单键返回标量，多键返回属性名与值的映射对象
+     */
     K.prop = function (key, value) {
         key = $.explode(' ', key, '');
         //删除或更新
@@ -513,7 +628,7 @@ function $_KSA_$(document, undefined, K) {
                     if (value === null) {
                         delete ele[k];
                         //更改模式
-                    } else if ($.isset(value)) {
+                    } else {
                         const old = ele[k];
                         if (old !== value) {
                             ele[k] = value;
@@ -531,7 +646,7 @@ function $_KSA_$(document, undefined, K) {
             }
             const dt = {};
             $.loop(key, function (k) {
-                dt[key] = ele[key];
+                dt[k] = ele[k];
             });
             if (key.length === 1) {
                 return dt[key[0]];
@@ -542,11 +657,13 @@ function $_KSA_$(document, undefined, K) {
     };
 
 
+    // 这些属性存在即表示布尔真；读取时需要把空字符串和 'false' 等形式归一为布尔值
     const ElementAttrBooleanArr = ['active', 'checked', 'selected', 'async', 'autofocus', 'autoplay', 'controls', 'defer', 'disabled', 'hidden', 'ismap', 'loop', 'multiple', 'open', 'readonly', 'required', 'scoped'];
 
     /**
-     * 读取指定元素所有attr属性值
-     * @param {*} ele
+     * 读取指定元素所有 attr 属性值，布尔属性统一转换为布尔值
+     * @param {Element} ele 目标元素
+     * @returns {Object|undefined} 属性名与值的映射；元素不支持 attributes 时返回 undefined
      */
     $.attrs = function (ele) {
         if (!ele || !ele.attributes) {
@@ -565,11 +682,11 @@ function $_KSA_$(document, undefined, K) {
     }
 
     /**
-     * 设置元素原生属性与标签属性
-     * @param key 属性名
-     * @param value 属性值
-     * @param isCustom 是否为自定义属性
-     * @returns {EleAttrPropUped|boolean}
+     * checked、selected、disabled、active 等布尔状态的读写辅助构造函数
+     * @param {String} key 状态属性名
+     * @param {*} [value] 传入时为设置，省略时为读取
+     * @param {Boolean} [isCustom] 为 true 时，关闭状态会删除自定义属性
+     * @returns {*} 读取时返回布尔状态；设置时返回 KSA 集合
      * @constructor
      */
     function EleAttrPropUped(key, value, isCustom) {
@@ -589,10 +706,12 @@ function $_KSA_$(document, undefined, K) {
             }
             val = val === '' ? true : val;
             return $.inArray(val, ['false', 'undefined', 'null']) ? false : !!val;
-        } else if ($.isset(value)) {
+        } else {
             this.map(function (ele) {
                 const old = ele[key];
-                if (old === value) {
+                // false 时若旧 attribute 残留，即使 property 已被浏览器改为 false 也要清理；
+                // true 则保持原有行为，不因用户点击后没有 attribute 而补发事件。
+                if (old === value && (value || (ele.hasAttribute && !ele.hasAttribute(key)))) {
                     return;
                 }
                 if (value) {
@@ -612,45 +731,79 @@ function $_KSA_$(document, undefined, K) {
         }
     }
 
+    /**
+     * 读取或设置复选框、单选框等元素的 checked 状态
+     * @param {*} [value] 省略时读取；传入值会转换为布尔状态
+     * @returns {*} 读取时返回状态，设置时返回当前集合
+     */
     K.checked = function (value) {
         return EleAttrPropUped.call(this, 'checked', value);
     }
 
+    /**
+     * 读取或设置 option 等元素的 selected 状态
+     * @param {*} [value] 省略时读取；传入值会转换为布尔状态
+     * @returns {*} 读取时返回状态，设置时返回当前集合
+     */
     K.selected = function (value) {
         return EleAttrPropUped.call(this, 'selected', value);
     }
 
+    /**
+     * 读取或设置表单元素的 disabled 状态
+     * @param {*} [value] 省略时读取；传入值会转换为布尔状态
+     * @returns {*} 读取时返回状态，设置时返回当前集合
+     */
     K.disabled = function (value) {
         return EleAttrPropUped.call(this, 'disabled', value);
     }
+    /**
+     * 读取或设置元素的 active 自定义状态
+     * @param {*} [value] 省略时读取；传入值会转换为布尔状态
+     * @returns {*} 读取时返回状态，设置时返回当前集合
+     */
     K.active = function (value) {
         return EleAttrPropUped.call(this, 'active', value, 1);
     }
 
 
     /**
+     * 解析 attr/data 共用的 get/set/del 调用形态，保持原有空值与对象参数语义。
+     * @param {*} key 属性名或键值对象
+     * @param {*} value 属性值
+     * @returns {String} get、set、del 或无法识别时的空字符串
+     */
+    function accessMode(key, value) {
+        const isKey = $.isset(key);
+        const isValue = $.isset(value);
+        const keyIsObject = $.isObject(key);
+        if (keyIsObject || (isKey && isValue && value !== null)) {
+            return 'set';
+        }
+        if (isKey && value === null) {
+            return 'del';
+        }
+        if ((!isKey || !keyIsObject) && !isValue) {
+            return 'get';
+        }
+        return '';
+    }
+
+    /**
      * attr操作
      * 与jQuery用法相同
      * key与value都不传值时表示读取所有属性 以object方式返回
-     * 如选择器有多个节点，则根据节点序号以数组方式返回
+     * 读取模式只取集合中的首个元素，写入和删除会应用于集合中的所有元素
      * @param {string|object} key 属性名支持单个值、多个值(空格分开)、对象（写入模式，键名=属性名 键值=属性值）
-     * @param value 属性值 不传入=读取模式 null|空值=删除模式
-     * @returns {K|[]}
+     * @param {*} [value] 属性值；不传入为读取模式，null 或空字符串为删除模式
+     * @returns {*} 读取单键返回标量，读取多键或全部属性返回对象；写入、删除时返回当前集合
      */
     K.attr = function (key, value) {
         value = value === '' ? null : value;
-        const valueIsNull = value === null;
-        const isKey = $.isset(key);
         const keyIsobj = $.isObject(key);
+        const isKey = $.isset(key);
         const isvalue = $.isset(value);
-        let md = '';
-        if (keyIsobj || (isKey && isvalue && !valueIsNull)) {
-            md = 'set';
-        } else if (isKey && valueIsNull) {
-            md = 'del';
-        } else if ((!isKey || !keyIsobj) && !isvalue) {
-            md = 'get';
-        }
+        const md = accessMode(key, value);
 
         if (!keyIsobj) {
             key = $.explode(' ', key, '');
@@ -698,7 +851,17 @@ function $_KSA_$(document, undefined, K) {
 
                         //新旧值不同才更新
                         if (!odV || val !== odV) {
-                            val === '' || $.isNull(val) ? ele.removeAttribute(k) : ele.setAttribute(k, (val === true ? '' : val));
+                            const isBoolean = $.inArray(k, ElementAttrBooleanArr);
+                            const removeAttr = val === '' || $.isNull(val) || (isBoolean && val === false);
+                            if (removeAttr) {
+                                ele.removeAttribute(k);
+                            } else {
+                                ele.setAttribute(k, val === true ? '' : val);
+                            }
+                            // checked/selected 在用户交互后可能已有 dirty 状态，仅删 attribute 不一定改变当前 property。
+                            if (isBoolean && typeof ele[k] === 'boolean') {
+                                ele[k] = !removeAttr;
+                            }
                             $(ele).trigger('KSADOMchange', ['attr.' + k, val, odV]);
                             if (k.indexOf('data-') === 0) {
                                 dataAttr[k.substr(5)] = val;
@@ -723,7 +886,11 @@ function $_KSA_$(document, undefined, K) {
                     if (k.indexOf('data-') === 0) {
                         dataAttr[k.substr(5)] = null;
                     }
+                    const isBoolean = $.inArray(k, ElementAttrBooleanArr);
                     ele.removeAttribute(k);
+                    if (isBoolean && typeof ele[k] === 'boolean') {
+                        ele[k] = false;
+                    }
                     $.isset(attrs[k]) && $(ele).trigger('KSADOMchange', ['attr.' + k]);
                 });
             });
@@ -756,18 +923,8 @@ function $_KSA_$(document, undefined, K) {
      */
     K.data = function (key, value) {
         value = value === '' ? null : value;
-        const valueIsNull = value === null;
-        const isKey = $.isset(key);
         const keyIsobj = $.isObject(key);
-        const isvalue = $.isset(value);
-        let md = '';
-        if (keyIsobj || (isKey && isvalue && !valueIsNull)) {
-            md = 'set';
-        } else if (isKey && valueIsNull) {
-            md = 'del';
-        } else if ((!isKey || !keyIsobj) && !isvalue) {
-            md = 'get';
-        }
+        const md = accessMode(key, value);
 
         key = key && !keyIsobj ? $.explode(' ', key, '') : key;
 
@@ -843,17 +1000,15 @@ function $_KSA_$(document, undefined, K) {
             }
         } else if (md === 'del') {
             this.map(function (ele) {
-                const _Attrs = ele._KSAOS_COM_ELE_DATA;
-                if (_Attrs) {
-                    $.loop(key, function (k) {
-                        if ($.isset(_Attrs[k])) {
-                            $(ele).trigger('KSADOMchange', ['data.' + k, undefined, _Attrs[k]]);
-                            ele.removeAttribute('data-' + k);
-                            delete _Attrs[k];
-                        }
-
-                    });
-                }
+                const _Attrs = ele._KSAOS_COM_ELE_DATA || {};
+                $.loop(key, function (k) {
+                    if ($.isset(_Attrs[k]) || ele.hasAttribute('data-' + k)) {
+                        const old = $.isset(_Attrs[k]) ? _Attrs[k] : ele.getAttribute('data-' + k);
+                        $(ele).trigger('KSADOMchange', ['data.' + k, undefined, old]);
+                        ele.removeAttribute('data-' + k);
+                        delete _Attrs[k];
+                    }
+                });
             });
             return this;
         }
@@ -874,83 +1029,108 @@ function $_KSA_$(document, undefined, K) {
     }
 
     /**
+     * 清空节点内容并注销后代事件，但不发送变更通知。
+     * 供 empty/html 组合操作复用，避免一次 html 写入先广播空树中间态。
+     * @param {HTMLElement} ele 目标元素
+     */
+    function emptyElement(ele) {
+        // innerHTML 替换会丢弃全部后代；先注销这些节点上的 KSA 监听与登记。
+        // 保留 ele 自身的事件，因为清空后父节点仍会继续使用并发送通知。
+        cleanDomEventData(ele, false);
+        ele.innerHTML = '';
+    }
+
+    /**
      * 清空节点
      * 与jQuery用法相同
      */
     K.empty = function () {
         this.map(function (ele) {
             const h = ele.innerHTML;
-            ele.innerHTML = '';
+            emptyElement(ele);
+            // 只通知父节点一次，不逐个触发后代 remove，避免改变既有组件观察行为。
             $(ele).trigger('KSADOMchange', ['html', '', h]);
         });
         return this;
     }
 
     /**
+     * 获取控件规范化后的类型，兼容 ks-text、ks-checkbox 等自定义前缀。
+     * @param {HTMLElement} ele 表单控件
+     * @returns {String} 不含 ks- 前缀的类型
+     */
+    function inputType(ele) {
+        const type = ele.getAttribute('type') || ele.type || 'text';
+        return type.indexOf('ks-') === 0 ? type.substr(3) : type;
+    }
+
+    /**
      * 表单值的读写
-     * 与jQuery用法相同
-     * @param value
-     * @returns {K|[]}
+     * 与jQuery用法相同；读取模式只取集合中首个可用表单元素
+     * @param {*} [value] 传入且不为 null 时写入，也支持返回值的函数
+     * @returns {*} 写入时返回当前集合；读取到单值时返回标量，SELECT 多选等多值场景返回数组
      */
     K.val = function (value) {
         //写入值
         if ($.isset(value) && value !== null) {
             this.map(function (ele, index) {
                 if ($.inArray(ele.tagName, ['INPUT', 'SELECT', 'TEXTAREA'])) {
+                    // 每个表单元素使用独立的写入值，避免函数返回值或 select 数组影响后续元素
+                    let currentValue = value;
                     if ($.isFunction(value)) {
                         let oldvalue = ele.value;
                         if (ele.tagName == 'SELECT' && ele.multiple) {
+                            // 多选 select 的旧值必须是全部选中项，而不是第一个 option 的值
                             oldvalue = [];
                             $.loop(ele.options, function (e) {
                                 e.selected && oldvalue.push(e.value);
                             });
                         }
-                        value = value.call(ele, index, oldvalue);
+                        // 函数在每个元素上分别执行，this 为当前原生 DOM，并接收索引和该元素旧值
+                        currentValue = value.call(ele, index, oldvalue);
                     }
                     //所有选中状态必须经过attr函数 否则无法完成变更事件触发
                     switch (ele.tagName) {
                         case 'INPUT':
-                            let tp = ele.getAttribute('type');
-                            tp = tp.indexOf('ks-') === 0 ? tp.substr(3) : tp;
+                            const tp = inputType(ele);
 
                             if (tp === 'checkbox') {
                                 const val = $(ele).attr('value');
                                 if ($.isset(val)) {
-                                    $(ele).checked($.isArray(value) ? $.inArray(val, value) : val == value);
+                                    $(ele).checked($.isArray(currentValue) ? $.inArray(val, currentValue) : val == currentValue);
                                 } else {
-                                    $(ele).checked($.isObject(value) ? $.isEmpty(value) : !!value);
+                                    $(ele).checked($.isObject(currentValue) ? $.isEmpty(currentValue) : !!currentValue);
                                 }
 
                             } else if (tp === 'radio') {
-                                $(ele).checked($(ele).attr('value') == value);
+                                $(ele).checked($(ele).attr('value') == currentValue);
                             } else {
-                                ele.value = value;
+                                ele.value = currentValue;
                             }
                             break;
                         case 'SELECT':
-                            value = $.isArray(value) ? value : [value];
+                            // 数组只在当前 select 的局部变量中规范化，不能回写到共享的 value
+                            currentValue = $.isArray(currentValue) ? currentValue : [currentValue];
                             if (ele.options) {
-                                if(value.length == 1){
-                                    ele.value = value[0];
-
-                                }else{
-                                    $.loop(ele.options, function (e) {
-                                        const r = $.inArray(e.value, value);
-                                        if (r != e.selected) {
-                                            e.selected = r;
-                                            $(e).attr('selected', 'selected');
-                                        }
-                                    });
-                                }
+                                $.loop(ele.options, function (option) {
+                                    // inArray 默认返回 true/false；显式布尔化后再与当前状态比较。
+                                    const selected = $.inArray(option.value, currentValue) !== false;
+                                    // 单选时浏览器会自动把旧选项 property 改为 false，但其 attribute 可能仍残留。
+                                    // 因此 property 或 attribute 任一不一致都要经过 attr() 同步并发送事件。
+                                    if (selected !== option.selected || option.hasAttribute('selected') !== selected) {
+                                        $(option).attr('selected', selected);
+                                    }
+                                });
                             }
                             $(ele).trigger('ksachange');//触发内部事件
                             break;
                         case 'TEXTAREA':
-                            ele.value = value;
+                            ele.value = currentValue;
                             break;
                         default:
                     }
-                    $(ele).trigger('KSADOMchange', ['val', value]);
+                    // select 传入规范化后的数组，其他控件传入当前写入值
+                    $(ele).trigger('KSADOMchange', ['val', currentValue]);
                 }
             });
             return this;
@@ -966,8 +1146,7 @@ function $_KSA_$(document, undefined, K) {
             const tg = ele.tagName;
             switch (tg) {
                 case 'INPUT':
-                    let tp = ele.getAttribute('type');
-                    tp = tp.indexOf('ks-') === 0 ? tp.substr(3) : tp;
+                    const tp = inputType(ele);
                     if ($.inArray(tp, ['checkbox', 'radio'])) {
                         ele.checked && t.push(ele.value);
                     } else {
@@ -994,23 +1173,19 @@ function $_KSA_$(document, undefined, K) {
     }
 
     /**
-     * 写入或读取文本
+     * 写入或读取文本，读取时按集合顺序以换行拼接
      * 与jQuery用法相同
-     * @param {html|Node} value 传值表示写入
-     * @returns {string|$}
+     * @param {String|Function} [value] 传入表示写入，函数可按索引和旧值返回文本
+     * @returns {String|$} 读取时返回文本，写入时返回当前集合
      */
     K.text = function (value) {
         if ($.isset(value)) {
             this.map(function (ele, index) {
                 const oldtxt = ele.textContent;
-                if (ele.nodeType === 1 || ele.nodeType === 11 || ele.nodeType === 9) {
-                    if (oldtxt != value) {
-                        ele.textContent = $.isFunction(value) ? value.call(ele, index, oldtxt) : value;
-                        $(ele).trigger('KSADOMchange', ['html', value, oldtxt]);
-                    }
-                } else if (ele.nodeType === 3) {
-                    ele.textContent = $.isFunction(value) ? value.call(ele, index, oldtxt) : value;
-                    $(ele).trigger('KSADOMchange', ['html', value, oldtxt]);
+                const newtxt = $.isFunction(value) ? value.call(ele, index, oldtxt) : value;
+                if (oldtxt != newtxt) {
+                    ele.textContent = newtxt;
+                    $(ele).trigger('KSADOMchange', ['html', newtxt, oldtxt]);
                 }
             });
             return this;
@@ -1026,16 +1201,10 @@ function $_KSA_$(document, undefined, K) {
     /**
      * 遍历所有直接子节点（包含文本节点）
      * 与jQuery用法相同
-     * @returns {string|K}
+     * @returns {K} 子节点集合
      */
     K.contents = function () {
-        const newObj = $();
-        this.map(function (ele) {
-            $.loop(ele.childNodes, function (e) {
-                newObj.push(e);
-            });
-        });
-        return newObj;
+        return $(collectChildNodes(this));
     };
 
     /**
@@ -1047,8 +1216,11 @@ function $_KSA_$(document, undefined, K) {
     K.html = function (value) {
         if ($.isset(value)) {
             this.map(function (ele, index) {
-                $(ele).empty().append($.isFunction(value) ? value.call(ele, index, ele.innerHTML) : value);
-                $(ele).trigger('KSADOMchange', ['html', value]);
+                const oldhtml = ele.innerHTML;
+                const newhtml = $.isFunction(value) ? value.call(ele, index, oldhtml) : value;
+                emptyElement(ele);
+                $(ele).append(newhtml);
+                $(ele).trigger('KSADOMchange', ['html', newhtml, oldhtml]);
             });
             return this;
         } else {
@@ -1059,6 +1231,10 @@ function $_KSA_$(document, undefined, K) {
             return t.join("");
         }
     };
+    /**
+     * 读取集合中各元素的外层 HTML，并按集合顺序拼接
+     * @returns {String} 外层 HTML 字符串
+     */
     K.outerHtml = function () {
         const t = [];
         this.map(function (ele) {
@@ -1068,63 +1244,35 @@ function $_KSA_$(document, undefined, K) {
     };
 
     /**
-     * 获取指定域中的表单数据
+     * 获取首个表单区域中的控件数据，支持 name 以 [] 结尾的多值字段及文件
      * 必须通过$选择器触发
-     * @param isFormData 是否返回FormData对象
-     * @returns {{}}
+     * @param {Boolean} [isFormData] 公开兼容参数，保留原签名；当前统一返回 FormData
+     * @returns {FormData} 原生表单数据
      */
     K.formData = function (isFormData) {
-        let formData = {};
         const ele = this[0];
-        if (isFormData) {
-            formData = new FormData(ele);
-        } else {
-            $(ele).find('input, textarea, select').each(function (i, el) {
-                el = $(el);
-                let name = el.attr('name');
-                name = name ? name.trim() : '';
-                if (name) {
-                    const val = el.val();
-                    const type = el.attr('type');
-                    let isArr = /\[\]$/.test(name);
-                    if(isArr){
-                        name = name.replace(/(.*?)\[\]&/ig, '$1');
-                    }
-                    if(isArr){
-                        if(!formData[name]){
-                            formData[name] = [];
-                        }
-                        if (type === 'file') {
-                            formData[name].push(el[0].files.length ? el[0].files[0] : '');
-                        } else if ($.inArray(type, ['radio', 'checkbox'])) {
-                            if (el.checked()) {
-                                formData[name].push(val);
-                            }
-                        } else {
-                            if ($.isArray(val)) {
-                                $.loop(val, function (v) {
-                                    formData[name].push(v);
-                                })
-                            } else {
-                                formData[name].push(val);
-                            }
-                        }
-                    }else{
-                        if (type === 'file') {
-                            formData[name] = el[0].files.length ? el[0].files[0] : '';
-                        } else if ($.inArray(type, ['radio', 'checkbox'])) {
-                            if (el.checked()) {
-                                formData[name] = val;
-                            }
-                        } else {
-                            formData[name] = val;
-                        }
-                    }
-                }
-            });
+        if (ele.tagName === 'FORM') {
+            // 真实表单直接交给浏览器，保留 form 属性关联、fieldset 禁用等原生规则。
+            return new FormData(ele);
         }
 
-        return formData;
+        // 非 form 容器手动构建，行为与原生 FormData 对齐。
+        const fd = new FormData();
+        $(ele).find('input, textarea, select').each((i, el) => {
+            if (el.disabled || !el.name) return;
+            const type = inputType(el);
+            if ((type === 'radio' || type === 'checkbox') && !el.checked) return;
+            if (type === 'file') {
+                for (const file of el.files) fd.append(el.name, file);
+                return;
+            }
+            if (el.tagName === 'SELECT' && el.multiple) {
+                for (const option of el.selectedOptions) fd.append(el.name, option.value);
+                return;
+            }
+            fd.append(el.name, el.value);
+        });
+        return fd;
     }
 
     /**
@@ -1134,7 +1282,17 @@ function $_KSA_$(document, undefined, K) {
      */
     K.serialize = function () {
         const dt = this.formData();
-        return $.urlGetString(dt, true);
+        if (!$.isFormData(dt)) {
+            // 兼容业务重写 formData() 后返回普通对象的情况。
+            return $.urlGetString(dt, true);
+        }
+        // FormData 没有可枚举键，需逐项序列化并保留同名字段。
+        const params = [];
+        dt.forEach(function (value, key) {
+            if (value === undefined || value === null) return;
+            params.push(encodeURIComponent(key) + '=' + encodeURIComponent(value));
+        });
+        return params.join('&');
     }
 
 
@@ -1145,12 +1303,15 @@ function $_KSA_$(document, undefined, K) {
      */
     K.remove = function () {
         this.map(function (ele) {
-            if (ele.parentNode) {
-                ele.parentNode.removeChild(ele);
+            const parent = ele.parentNode;
+            if (parent) {
+                parent.removeChild(ele);
                 $(ele).trigger('KSADOMchange', ['remove']);
-                //通知父级HTML变更
-                $(ele.parentNode).trigger('KSADOMchange', ['html']);
+                // 移除后 ele.parentNode 已为空，必须通知移除前保存的父节点。
+                $(parent).trigger('KSADOMchange', ['html']);
             }
+            // remove 回调执行完后再注销事件，避免回调中的事件订阅被立即清掉
+            cleanDomEventData(ele, true);
         });
         return this;
     }
@@ -1239,8 +1400,16 @@ function $_KSA_$(document, undefined, K) {
      * @returns {*}
      */
     K.wrapAll = function (html) {
-        const dom = $($.isFunction(html) ? html.call(e, index) : html);
-        $(this[0]).before(dom);
+        // 空集合没有可包裹的第一个 DOM；直接返回，避免读取 undefined 或执行回调
+        if (!this.length) {
+            return this;
+        }
+        const first = this[0];
+        // 函数回调与 wrap 一致：this 为当前原生 DOM；wrapAll 只处理第一个元素，因此索引固定为 0
+        const content = $.isFunction(html) ? html.call(first, 0) : html;
+        const dom = $(content);
+        $(first).before(dom);
+        // 把整个集合依次移入同一个包裹节点，而不是为每个元素分别创建包裹节点
         dom.html(this);
         return this;
     }
@@ -1252,76 +1421,81 @@ function $_KSA_$(document, undefined, K) {
      * @returns {*}
      */
     K.wrapInner = function (html) {
-        this.map(function (e) {
-            e = $(e);
-            const dom = $($.isFunction(html) ? html.call(e, index) : html);
-            dom.html(e.contents());
-            e.html(dom);
+        this.map(function (ele, index) {
+            const $ele = $(ele);
+            // 回调必须以当前原生 DOM 为 this；若传 KSA 对象，函数内将无法按 wrap 系列约定直接操作节点
+            const content = $.isFunction(html) ? html.call(ele, index) : html;
+            const dom = $(content);
+            // 先取出原全部子节点（含文本节点）放入新包裹节点，再用包裹节点替换原内容
+            dom.html($ele.contents());
+            $ele.html(dom);
         });
         return this;
     }
 // ====================== 尺寸 、位置 ====================== //
 
     /**
+     * 读取首个元素的内容尺寸、外框尺寸或含 margin 的尺寸。
+     * @param {K} collection 当前集合
+     * @param {String} direction height 或 width
+     * @param {Boolean} [outer] true 时保留 padding 和 border
+     * @param {Boolean} [isMargin] true 时追加 margin
+     * @returns {Number|undefined} 尺寸值，空集合返回 undefined
+     */
+    function readElementSize(collection, direction, outer, isMargin) {
+        const dom = collection[0];
+        if (!dom) {
+            return;
+        }
+        if (dom === window || dom === document) {
+            return direction === 'height'
+                ? document.documentElement.clientHeight || document.body.clientHeight
+                : document.documentElement.clientWidth || document.body.clientWidth;
+        }
+
+        const isHeight = direction === 'height';
+        const fields = isHeight
+            ? 'paddingBottom paddingTop borderBottomWidth borderTopWidth marginBottom marginTop'
+            : 'paddingLeft paddingRight borderLeftWidth borderRightWidth marginLeft marginRight';
+        const css = $.intval(collection.css(fields));
+        let size = dom[isHeight ? 'offsetHeight' : 'offsetWidth'];
+        if (!outer) {
+            size -= isHeight
+                ? css.paddingBottom + css.paddingTop + css.borderBottomWidth + css.borderTopWidth
+                : css.paddingLeft + css.paddingRight + css.borderLeftWidth + css.borderRightWidth;
+        }
+        if (isMargin === true) {
+            size += isHeight ? css.marginBottom + css.marginTop : css.marginLeft + css.marginRight;
+        }
+        return size;
+    }
+
+    /**
      * 设置返回元素高度
-     * @param {boolean/number} val true=返回包含padding+border
-     * @param isMargin true = 返回包含margin
-     * @returns {number}
+     * @param {boolean|number|String} [val] 省略时读取不含 padding/border 的内容高度，true 时读取外框高度；其他值为设置高度，数字自动补 px
+     * @param {boolean} [isMargin] true 时读取结果包含 margin
+     * @returns {number|$|undefined} 读取时返回高度，空集合返回 undefined；设置时返回当前集合
      */
     K.height = function (val, isMargin) {
         if (!$.isset(val) || val === true) {
-            const dom = this[0];
-            if (!dom) {
-                return;
-            }
-            if (dom === window || dom === document) {
-                return document.documentElement.clientHeight || document.body.clientHeight;
-            } else {
-                let size = dom.offsetHeight;
-                const css = $.intval(this.css('paddingBottom paddingTop borderBottomWidth borderTopWidth marginBottom marginTop'));
-                //真实尺寸
-                if (val !== true) {
-                    size -= (css.paddingBottom + css.paddingTop + css.borderBottomWidth + css.borderTopWidth);
-                }
-                if (isMargin === true) {
-                    size += (css.marginBottom + css.marginTop);
-                }
-                return size;
-            }
-        } else {
-            this.css('height', $.isNumber(val) ? val + 'px' : val);
-            return this;
+            return readElementSize(this, 'height', val === true, isMargin);
         }
+        this.css('height', $.isNumber(val) ? val + 'px' : val);
+        return this;
     }
 
     /**
      * 设置返回元素宽度
-     * @param {boolean/number} val true=返回包含padding+border
-     * @param isMargin true = 返回包含margin
-     * @returns {number}
+     * @param {boolean|number|String} [val] 省略时读取不含 padding/border 的内容宽度，true 时读取外框宽度；其他值为设置宽度，数字自动补 px
+     * @param {boolean} [isMargin] true 时读取结果包含 margin
+     * @returns {number|$|undefined} 读取时返回宽度，空集合返回 undefined；设置时返回当前集合
      */
     K.width = function (val, isMargin) {
         if (!$.isset(val) || val === true) {
-            const dom = this[0];
-            if (dom === window || dom === document) {
-                return document.documentElement.clientWidth || document.body.clientWidth;
-            } else {
-                let size = dom.offsetWidth;
-                const css = $.intval(this.css('paddingLeft paddingRight borderLeftWidth borderRightWidth marginLeft marginRight'));
-                //真实尺寸
-                if (val !== true) {
-                    size -= (css.paddingLeft + css.paddingRight + css.borderLeftWidth + css.borderRightWidth);
-                }
-                if (isMargin === true) {
-                    size += (css.marginLeft + css.marginRight);
-                }
-                return size;
-            }
-
-        } else {
-            this.css('width', $.isNumber(val) ? val + 'px' : val);
-            return this;
+            return readElementSize(this, 'width', val === true, isMargin);
         }
+        this.css('width', $.isNumber(val) ? val + 'px' : val);
+        return this;
     }
 
     /**
@@ -1336,16 +1510,16 @@ function $_KSA_$(document, undefined, K) {
         }
         if (!ele.getClientRects().length) {
             return {
-                top : 0,
-                left : 0
+                top: 0,
+                left: 0
             };
         }
 
         const rect = ele.getBoundingClientRect();
         const win = ele.ownerDocument.defaultView;
         return {
-            top : rect.top + win.pageYOffset,
-            left : rect.left + win.pageXOffset
+            top: rect.top + win.pageYOffset,
+            left: rect.left + win.pageXOffset
         };
     }
 
@@ -1380,9 +1554,9 @@ function $_KSA_$(document, undefined, K) {
 
     /**
      * 执行一个动画
-     * @param {int/arrat} numbers 需要动画的数值 数字 或 数字数组
-     * @param Atimes 动画时间 （毫秒）
-     * @param callFunc 每帧动画回调函数
+     * @param {Number|Array<Number>} numbers 需要动画的数值，数字或数字数组
+     * @param {Number} Atimes 动画时间（毫秒），默认 2000
+     * @param {Function} callFunc 每帧动画回调函数
      *                参数1 = 根据numbers参数回调当前帧下的动画偏移值
      *                参数2 = 当前帧顺序值
      *                参数3 = 距离上一次的时间间隔（毫秒）
@@ -1391,20 +1565,19 @@ function $_KSA_$(document, undefined, K) {
      */
     $.AnimationFrame = function (numbers, Atimes, callFunc) {
         if (!$.AnimationFrameCache) {
-            $.AnimationFrameCache = {_index : 0};
+            $.AnimationFrameCache = {_index: 0};
         }
         if (!numbers) {
             return;
         }
         Atimes = parseInt(Atimes || 0) || 2000;
         const id = $.AnimationFrameCache._index++;
-        let start;
         const aObj = $.AnimationFrameCache[id] = {};
         let _Atime = 0;//每帧间隔时间
         let _Aindex = 0; //帧顺序
         const numbersIsArr = $.isArray(numbers);
 
-        //计算步进值 = 总值 / 每帧时间间隔 * 当前帧值
+        // 按当前进度占总时长的比例计算本帧数值
         function _stepVal(val, time) {
             time = parseFloat(time).toFixed(0);
             const rate = Math.min((time / Atimes).toFixed(2), 1);
@@ -1412,25 +1585,26 @@ function $_KSA_$(document, undefined, K) {
             return parseInt(val * rate);
         }
 
-        let lastTime;  //最后一次触发时间
+        let lastTime;  //上一帧时间戳；首帧尚未初始化时不能直接参与减法
+        // 每一帧按已进行时间计算数值，并在完成或回调要求停止时清理动画
         function _thisRun(timestamp) {
             if (!aObj.start) {
                 aObj.start = timestamp;
+                // 首帧没有“上一帧”，以当前时间为基准，避免 timestamp-undefined 得到 NaN
+                lastTime = timestamp;
             }
-            start = aObj.start;
             //距离第一次的时间间隔
-            const progress = parseInt(timestamp - start);
+            const progress = parseInt(timestamp - aObj.start);
             let callNumber;
-            //记录与上一次动画的间隔时间
-            if (!_Atime) {
-                _Atime = parseInt(timestamp - lastTime);
-            }
+            // 每帧记录与上一帧的间隔，首帧间隔为 0 时不触发业务回调
+            _Atime = parseInt(timestamp - lastTime);
             let callResult;
-            if (_Atime > 0 && progress <= Atimes) {
+            if (_Atime > 0) {
                 _Aindex++;
                 if (numbersIsArr) {
                     callNumber = [];
-                    $.loop(numbersIsArr, function (value) {
+                    // 遍历原始数值数组，逐元素生成本帧结果；不能遍历布尔值 numbersIsArr
+                    $.loop(numbers, function (value) {
                         callNumber.push(_stepVal(value, progress));
                     });
                 } else {
@@ -1438,7 +1612,7 @@ function $_KSA_$(document, undefined, K) {
                 }
                 callResult = callFunc.call('', callNumber, _Aindex, _Atime);
             }
-            //如果回调函数执行结果为false 或 执行时间超过限定时 终止动画
+            // 结束帧也执行回调，由 _stepVal 限制为目标值；返回 false 或到达时长后停止
             if (callResult === false || progress >= Atimes) {
                 window.cancelAnimationFrame(aObj.AnimationID);
                 delete $.AnimationFrameCache[id];
@@ -1455,40 +1629,53 @@ function $_KSA_$(document, undefined, K) {
 
 
     /**
+     * 读取或设置滚动位置，供 scrollTop/scrollLeft 共用。
+     * @param {K} collection 当前集合
+     * @param {String} property scrollTop 或 scrollLeft
+     * @param {*} val 目标位置；省略时读取
+     * @param {Number|Boolean} animationTime 动画时间
+     * @param {Boolean} parseTarget 是否先用 parseFloat 规范化目标值
+     * @returns {Number|$} 读取值或当前集合
+     */
+    function scrollPosition(collection, property, val, animationTime, parseTarget) {
+        if (!$.isset(val)) {
+            const first = collection[0];
+            const dom = first === document ? document.scrollingElement : first;
+            return dom ? dom[property] : 0;
+        }
+
+        collection.map(function (ele) {
+            const dom = ele === document ? document.scrollingElement : ele;
+            const start = dom[property];
+            const target = parseTarget ? parseFloat(val) : val;
+            const distance = target - start;
+            // 动画时间是整次调用的配置，不能因某个元素距离较近而改写共享参数。
+            const duration = animationTime && Math.abs(distance) > 5
+                ? (animationTime === true ? 500 : animationTime)
+                : 0;
+            if (duration) {
+                $.AnimationFrame(distance, duration, function (callVal) {
+                    if (Math.abs(callVal) > Math.abs(distance)) {
+                        return false;
+                    }
+                    dom[property] = start + callVal;
+                });
+            } else {
+                // 纵向保留 start + distance 的历史运算，横向直接写入规范化后的目标值。
+                dom[property] = parseTarget ? target : start + distance;
+            }
+        });
+        return collection;
+    }
+
+    /**
      * 设定被选元素滚动条垂直坐标
      * @param val 需要设置的坐标值
      * @param AnimationTime 动画时间（毫秒）
      * @returns {*}
      */
     K.scrollTop = function (val, AnimationTime) {
-        if (!$.isset(val)) {
-            let dom = this[0];
-            if (dom === document) {
-                dom = dom.scrollingElement;
-            }
-            return dom ? dom.scrollTop : 0;
-        } else {
-            this.map(function (e) {
-                const top = e.scrollTop;
-                const distance = val - top; //需要滚动的距离
-                //5px内不需要动画
-                if (AnimationTime && distance >= -5 && distance <= 5) {
-                    AnimationTime = false;
-                }
-                if (AnimationTime) {
-                    AnimationTime = AnimationTime === true ? 500 : AnimationTime;
-                    $.AnimationFrame(distance, AnimationTime, function (callVal) {
-                        if (Math.abs(callVal) > Math.abs(distance)) {
-                            return false;
-                        }
-                        e.scrollTop = top + callVal;
-                    });
-                } else {
-                    e.scrollTop = top + distance;
-                }
-            });
-            return this;
-        }
+        return scrollPosition(this, 'scrollTop', val, AnimationTime, false);
     }
 
     /**
@@ -1496,25 +1683,25 @@ function $_KSA_$(document, undefined, K) {
      * @param callFun 回调函数
      * @param Nus 触底多少距离触发 px 默认50
      */
-    K.reachBottom = function(callFun, Nus){
+    K.reachBottom = function (callFun, Nus) {
         Nus = Nus ? Nus : 50; //触底距离多少开始回调
-        this.map(function(ele){
+        this.map(function (ele) {
             const isDom = ele === document;
             let isCall;
             let S;
-            $(ele).scroll(function(){
-                const ths =$(this);
-                const scrollTop =ths.scrollTop();//滚动高度
+            $(ele).scroll(function () {
+                const ths = $(this);
+                const scrollTop = ths.scrollTop();//滚动高度
                 const viewH = ths.height(true); //可见高度
                 const contentH = isDom ? $('html')[0].scrollHeight : this.scrollHeight;//内容高度
                 const scY = Math.abs(scrollTop - (contentH - viewH));
 
-                if(!isCall && scY < Nus){ //到达底部100px时,加载新内容
+                if (!isCall && scY < Nus) { //进入设定的触底距离后触发回调
                     callFun.call(ele, ele);
                     isCall = true;
-                }else if(scY > Nus){
+                } else if (scY > Nus) {
                     S && window.clearTimeout(S);
-                    S = window.setTimeout(function(){
+                    S = window.setTimeout(function () {
                         isCall = false;
                     }, 300); //延迟解锁 消除抖动
                 }
@@ -1523,39 +1710,28 @@ function $_KSA_$(document, undefined, K) {
     }
 
     /**
-     * 设定被选元素滚动条纵向坐标
-     * @param val 需要设置的坐标值
-     * @param AnimationTime 动画时间（毫秒）
-     * @returns {*}
+     * 读取或设置被选元素滚动条横向坐标
+     * @param {Number} [val] 需要设置的坐标值；省略时为读取
+     * @param {Number|Boolean} [AnimationTime] 动画时间（毫秒），true 时使用 500 毫秒
+     * @returns {Number|$} 读取时返回横向滚动值，设置时返回当前集合
      */
     K.scrollLeft = function (val, AnimationTime) {
-        if (!$.isset(val)) {
-            return this[0] ? this[0].scrollLeft : 0;
-        } else {
-            this.map(function (e) {
-                e.scrollLeft = parseFloat(val);
+        return scrollPosition(this, 'scrollLeft', val, AnimationTime, true);
+    }
 
-                const left = e.scrollLeft;
-                const distance = val - left; //需要滚动的距离
-                //5px内不需要动画
-                if (AnimationTime && distance >= -5 && distance <= 5) {
-                    AnimationTime = false;
-                }
-                if (AnimationTime) {
-                    AnimationTime = AnimationTime === true ? 500 : AnimationTime;
-                    $.AnimationFrame(distance, AnimationTime, function (callVal) {
-                        if (Math.abs(callVal) > Math.abs(distance)) {
-                            return false;
-                        }
-                        e.scrollLeft = left + callVal;
-                    });
-                } else {
-                    e.scrollLeft = left + distance;
-                }
+    const cssNumber = new Set([
+        'animation-iteration-count', 'column-count', 'fill-opacity', 'flex-grow', 'flex-shrink', 'font-weight', 'grid-area', 'grid-column', 'grid-column-end', 'grid-column-start', 'grid-row', 'grid-row-end', 'grid-row-start', 'line-height', 'opacity', 'order', 'orphans', 'widows', 'z-index', 'zoom'
+    ]);
 
-            });
-            return this;
-        }
+    /**
+     * 将 JS 风格 CSS 名转为连字符形式；-- 开头的自定义属性区分大小写，必须原样保留。
+     * @param {String} key 原始样式名
+     * @returns {String} CSS 属性名
+     */
+    function cssPropName(key) {
+        return key.indexOf('--') === 0 ? key : key.replace(/[A-Z]/g, function (s) {
+            return '-' + s.toLowerCase();
+        });
     }
 
     /**
@@ -1566,8 +1742,6 @@ function $_KSA_$(document, undefined, K) {
      * @returns {{}|unknown}
      */
     K.css = function (key, value) {
-        const cssNumber = [
-            'animation-iteration-count', 'column-count', 'fill-opacity', 'flexGrow', 'flex-shrink', 'font-weight', 'grid-area', 'grid-column', 'grid-column-end', 'grid-column-start', 'grid-row', 'grid-row-end', 'grid-row-start', 'line-height', 'opacity', 'order', 'orphans', 'widows', 'z-index', 'zoom'];
         value = value === '' ? null : value;
         let sets;
         const gets = {};
@@ -1580,43 +1754,41 @@ function $_KSA_$(document, undefined, K) {
                 sets = {};
                 sets[key] = value;
             }
-            let style = [];
-            $.loop(sets, function (value, key) {
-                const soukey = key.replace(/^(-moz-|-ms-|-webkit-|-o-|\+|_|\*)/ig, '');
-                if (!$.inArray(soukey, cssNumber) && $.isNumber(value)) {
-                    value = value + 'px';
-                }
-                sets[key] = value;
-                style.push(key + ':' + value);
-            });
-            style = style.length ? $.implode('; ', style) : '';
             if (sets) {
+                const styles = [];
+                $.loop(sets, function (v, k) {
+                    const property = cssPropName(k);
+                    const sourceName = property.replace(/^(-moz-|-ms-|-webkit-|-o-|\+|_|\*)/ig, '');
+                    const isCustomProperty = property.indexOf('--') === 0;
+                    if (!isCustomProperty && !cssNumber.has(sourceName) && $.isNumber(v)) {
+                        v = v + 'px';
+                    }
+                    styles.push({name: k, property: property, value: v});
+                });
                 this.map(function (e) {
                     let isEdit;
-                    $.loop(sets, function (v, k) {
-                        if (e.style[k] != v) {
-                            const oldv = e.style[k];
-                            e.style.setProperty(k, v);
-                            $(e).trigger('KSADOMchange', ['css.' + k, v, oldv]);
+                    $.loop(styles, function (style) {
+                        const oldv = e.style.getPropertyValue(style.property);
+                        if (oldv != style.value) {
+                            e.style.setProperty(style.property, style.value);
+                            $(e).trigger('KSADOMchange', ['css.' + style.name, style.value, oldv]);
                             isEdit = 1;
                         }
                     });
                     isEdit && $(e).trigger('KSADOMchange', ['css']);
                 });
                 return this;
-            } else {
-                if (this[0]) {
-                    const getkeys = $.explode(' ', key, '');
-                    const sty = window.getComputedStyle(this[0], null);
-                    $.loop(getkeys, function (val) {
-                        gets[val] = sty[val];
-                    });
-                    if (getkeys.length === 1) {
-                        return gets[getkeys[0]];
-                    } else {
-                        return gets;
-                    }
+            }
+            if (this[0]) {
+                const getkeys = $.explode(' ', key, '');
+                const sty = window.getComputedStyle(this[0], null);
+                $.loop(getkeys, function (val) {
+                    gets[val] = val.indexOf('--') === 0 ? sty.getPropertyValue(val) : sty[val];
+                });
+                if (getkeys.length === 1) {
+                    return gets[getkeys[0]];
                 }
+                return gets;
             }
         }
     }
@@ -1648,33 +1820,30 @@ function $_KSA_$(document, undefined, K) {
             }
 
         } else if ($.isNumber(dt)) {
+            dt = Number(dt);
+            const last = Math.floor(dt);
             for (i = 1; i <= dt; i++) {
-                if ((actions && (actions === 'first' || (actions === 'last' && i === dt - 1))) || fun(i, i - 1, i - 1) === true) {
+                if ((actions && (actions === 'first' || (actions === 'last' && i === last))) || fun(i, i - 1, i - 1) === true) {
                     return i;
                 }
             }
         } else if ($.isObject(dt)) {
             const keys = Object.keys(dt);
-            i = 0;
             const len = keys.length;
-            if (len) {
-                for (const key in keys) {
-                    const k = keys[key];
-                    val = dt[k];
-                    if ((actions && (actions === 'first' || (actions === 'last' && i === len - 1))) || fun(val, k, i) === true) {
-                        return val;
-                    }
-                    i++;
+            for (i = 0; i < len; i++) {
+                const k = keys[i];
+                val = dt[k];
+                if ((actions && (actions === 'first' || (actions === 'last' && i === len - 1))) || fun(val, k, i) === true) {
+                    return val;
                 }
             }
         }
     }
 
     /**
-     * 循环遍历
-     * @param obj
-     * @param callback
-     * @returns {*}
+     * 遍历当前集合，回调中的 this 指向当前元素
+     * @param {Function} callback 回调函数，参数为索引和当前元素
+     * @returns {$} 当前集合
      */
     K.each = function (callback) {
         $.loop(this, function (ele, index) {
@@ -1684,10 +1853,10 @@ function $_KSA_$(document, undefined, K) {
     }
 
     /**
-     * 数组map方法实现
-     * @param elements
-     * @param callback
-     * @returns {[]}
+     * 遍历集合并收集非 null、非 undefined 的回调结果；作为 K.map 且省略 elements 时返回 KSA 集合
+     * @param {*} [elements] 待遍历集合；实例调用时可只传 callback
+     * @param {Function} callback 回调函数，参数为值、键和序号
+     * @returns {Array|K} 静态调用返回数组，实例调用返回 KSA 集合
      */
     $.map = K.map = function (elements, callback) {
         let isThis = false;
@@ -1711,38 +1880,26 @@ function $_KSA_$(document, undefined, K) {
     }
 
     /**
-     * 取集合范围
-     * @returns {*[]}
+     * 按数组 slice 参数截取当前集合
+     * @param {...Number} [args] 开始索引和结束索引
+     * @returns {K} 截取后的 KSA 集合
      */
     $.slice = K.slice = function () {
-        const arr = $();
-        $.loop([].slice.apply(this, arguments), function (e) {
-            arr.push(e);
-        });
-        return arr;
+        return $([].slice.apply(this, arguments));
     }
 
     /**
-     * 在当前选择器集合中添加一个新的
-     * @param ele
+     * 向当前集合末尾追加 DOM、KSA 集合或数组中的元素
+     * @param {Node|$|Array} ele 要追加的元素或集合
+     * @returns {$} 当前集合
      */
     K.push = function (ele) {
         const ths = this;
-        let length = ths.length ? ths.length : 0;
-        if (ele instanceof $) {
-            ele.each(function (_, e) {
-                ths[length] = e;
-                length++;
-            });
-        } else if ($.isArray(ele)) {
-            $.loop(ele, function (e) {
-                ths[length] = e;
-                length++;
-            });
-        } else {
-            ths[length] = ele;
-            length++;
-        }
+        const items = ele instanceof $ || $.isArray(ele) ? ele : [ele];
+        let length = ths.length || 0;
+        $.loop(items, function (item) {
+            ths[length++] = item;
+        });
         if (length) {
             ths.length = length;
         }
@@ -1775,15 +1932,12 @@ function $_KSA_$(document, undefined, K) {
      */
     K.index = function () {
         const ele = this[0];
-        let index = -1;
-        if (ele) {
-            $(ele).parent().children().each(function (i, e) {
-                if (e == ele) {
-                    index = i;
-                }
-            });
+        const parent = ele && ele.parentNode;
+        // 原实现的 parent()/children() 只接受元素节点，DocumentFragment 等父级仍返回 -1。
+        if (parent && parent.nodeType === 1) {
+            return Array.prototype.indexOf.call(parent.children, ele);
         }
-        return index;
+        return -1;
     }
 
     /**
@@ -1812,14 +1966,14 @@ function $_KSA_$(document, undefined, K) {
      * @returns {boolean} 返回 false | true
      */
     K.is = function (selector) {
-        let s = false;
-        this.map(function (ele) {
-
+        let matched = false;
+        $.loop(this, function (ele) {
             if (isSelectDom(ele, selector)) {
-                s = true;
+                matched = true;
+                return true;
             }
         });
-        return s;
+        return matched;
     }
 
     /**
@@ -1840,9 +1994,9 @@ function $_KSA_$(document, undefined, K) {
     }
 
     /**
-     * 集合内部遍历并生成新集合
-     * @param selector
-     * @returns {*[]|Uint8Array|BigInt64Array|Float64Array|Int8Array|Float32Array|Int32Array|Uint32Array|Uint8ClampedArray|BigUint64Array|Int16Array|Uint16Array}
+     * 筛选集合中匹配选择器的元素并生成新集合
+     * @param {String} [selector] 过滤选择器，默认 '*'
+     * @returns {K} 匹配元素组成的新集合
      */
     K.filter = function (selector) {
         selector = selector || '*';
@@ -1854,40 +2008,30 @@ function $_KSA_$(document, undefined, K) {
     }
 
     /**
-     * 直接子级遍历
+     * 遍历直接子元素并按选择器筛选
      * 与jquery用法相同
-     * @param selector
+     * @param {String} [selector] 过滤选择器，默认 '*'
+     * @returns {K} 子元素集合
      */
     K.children = function (selector) {
         selector = selector || '*';
         const rdom = $();
-        let ri = 0;
         this.map(function (ele) {
             $.loop(ele.childNodes, function (el) {
                 if (isSelectDom(el, selector)) {
-                    rdom[ri] = el;
-                    ri++;
+                    rdom.push(el);
                 }
             });
         });
-        rdom.length = ri;
         return rdom;
     }
 
     /**
-     * 遍历所有子级（包括文本节点）
+     * 遍历集合中每个元素的全部直接子节点（包括文本节点）
+     * @returns {K} 子节点集合
      */
     K.childAll = function () {
-        const rdom = $();
-        let ri = 0;
-        this.map(function (ele) {
-            $.loop(ele.childNodes, function (el) {
-                rdom[ri] = el;
-                ri++;
-            });
-        });
-        rdom.length = ri;
-        return rdom;
+        return $(collectChildNodes(this));
     }
 
     /**
@@ -1899,17 +2043,18 @@ function $_KSA_$(document, undefined, K) {
     K.siblings = function (selector) {
         selector = selector || '*';
         const rdom = $();
-        let ri = 0;
         this.map(function (ele) {
+            // 脱离文档或已移除的节点没有父级，同辈集合为空。
+            if (!ele.parentNode) {
+                return;
+            }
             //同父级下所有直接子级（不包含自己）
             $.loop(ele.parentNode.childNodes, function (el) {
                 if (el != ele && isSelectDom(el, selector)) {
-                    rdom[ri] = el;
-                    ri++;
+                    rdom.push(el);
                 }
             });
         });
-        rdom.length = ri;
         return rdom;
     }
 
@@ -1922,33 +2067,23 @@ function $_KSA_$(document, undefined, K) {
     K.parent = function (selector) {
         selector = selector || '*';
         const rdom = $();
-        let ri = 0;
         this.map(function (ele) {
             const el = ele.parentNode;
-            if (el != ele && isSelectDom(el, selector)) {
-                rdom[ri] = el;
-                ri++;
+            if (el !== ele && isSelectDom(el, selector)) {
+                rdom.push(el);
             }
         });
-        rdom.length = ri;
         return rdom;
     }
 
     /**
-     * 祖先(直到匹配选择器)
+     * 遍历所有祖先节点，并按选择器筛选
      * 与jquery用法相同
-     * @param selector
-     * @returns {*}
+     * @param {String} [selector] 过滤选择器，省略时不过滤
+     * @returns {K} 祖先节点集合
      */
     K.parents = function (selector) {
-        const rdom = $();
-        let ri = 0;
-        $.loop(dir(this, 'parentNode', selector), function (el) {
-            rdom[ri] = el;
-            ri++;
-        });
-        rdom.length = ri;
-        return rdom;
+        return $(dir(this, 'parentNode', selector));
     }
 
     /**
@@ -1960,14 +2095,11 @@ function $_KSA_$(document, undefined, K) {
     K.prev = function (selector) {
         selector = selector || '*';
         const rdom = $();
-        let ri = 0;
-        this.map(function (ele, i) {
+        this.map(function (ele) {
             if (isSelectDom(ele.previousElementSibling, selector)) {
-                rdom[ri] = ele.previousElementSibling;
-                ri++;
+                rdom.push(ele.previousElementSibling);
             }
         });
-        rdom.length = ri;
         return rdom;
     }
 
@@ -1977,14 +2109,7 @@ function $_KSA_$(document, undefined, K) {
      * @returns {*}
      */
     K.prevAll = function (selector, isAll) {
-        const rdom = $();
-        let ri = 0;
-        $.loop(dir(this, (isAll ? 'previousSibling' : 'previousElementSibling'), selector), function (el) {
-            rdom[ri] = el;
-            ri++;
-        });
-        rdom.length = ri;
-        return rdom;
+        return $(dir(this, isAll ? 'previousSibling' : 'previousElementSibling', selector));
     }
 
     /**
@@ -1996,14 +2121,11 @@ function $_KSA_$(document, undefined, K) {
     K.next = function (selector) {
         selector = selector || '*';
         const rdom = $();
-        let ri = 0;
         this.map(function (ele) {
             if (isSelectDom(ele.nextElementSibling, selector)) {
-                rdom[ri] = ele.nextElementSibling;
-                ri++;
+                rdom.push(ele.nextElementSibling);
             }
         });
-        rdom.length = ri;
         return rdom;
     }
 
@@ -2013,22 +2135,18 @@ function $_KSA_$(document, undefined, K) {
      * @returns {*}
      */
     K.nextAll = function (selector, isAll) {
-        const rdom = $();
-        let ri = 0;
-        this.map(dir(this, (isAll ? 'nextSibling' : 'nextElementSibling'), selector), function (ele) {
-            rdom[ri] = ele;
-            ri++;
-        }, isAll);
-        rdom.length = ri;
-        return rdom;
+        return $(dir(this, isAll ? 'nextSibling' : 'nextElementSibling', selector));
     }
 
 
 // ====================== 事件处理 ====================== //
-    //分割事件的命名空间
-    function eventParse(event) {
-        event = (''+event).split('.');
-        return {evn : event[0], scope : event[1] || ''}
+    /**
+     * 去掉事件名中的命名空间，得到原生事件名。
+     * @param {String} eventName 完整事件名
+     * @returns {String} 原生事件名
+     */
+    function nativeEventName(eventName) {
+        return eventName.replace(/\..*/, '');
     }
 
     /**
@@ -2048,62 +2166,76 @@ function $_KSA_$(document, undefined, K) {
         };
         event = event.split(/\s/);
         return this.each(function (_, ele) {
-            const kid = $.objectID(ele);
-            bindEventData[kid] = bindEventData[kid] || {};
+            let events = bindEventData.get(ele);
 
             $.loop(event, function (evn) {
 
                 if (evn == 'ready') {
                     return $(document).ready(callback);
                 }
+                if (!events) {
+                    events = {};
+                    bindEventData.set(ele, events);
+                }
                 const useCapture = false;
-                //得到事件对象
-                const handler = eventParse(evn);
-                handler.fun = callback;
-                handler.selector = selector;
-                //触发事件函数
-                handler.call = function(e){
+                // 原生监听器负责路径补齐、禁用按钮拦截和委托匹配。
+                const listener = function (e) {
                     //注册冒泡事件 e.stop
                     eventAddstopPropagation(e);
-                    let target = e.target
-                    //e.path属性重构
-                    if((!e.path || !e.path.length) && target.parentNode){
-                        e.path = []
-                        while (target.parentNode !== null) {
-                            e.path.push(target)
-                            target = target.parentNode
+                    let target = e.target;
+                    // Firefox 等环境没有 e.path；从 target 自身开始补齐祖先路径，
+                    // 脱离文档的节点也必须包含 target，不能因没有 parentNode 而得到空数组。
+                    if (!e.path || !e.path.length) {
+                        e.path = [];
+                        while (target) {
+                            e.path.push(target);
+                            target = target.parentNode;
                         }
-                        e.path.push(document, window);
+                        if (e.path[e.path.length - 1] === document) {
+                            e.path.push(window);
+                        }
                     }
 
-                    if(e.isStop || (e.target.nodeName ==='KS-BTN' && $(e.target).disabled())){
+                    if (e.isStop) {
                         return false;
+                    }
+                    // 从实际点击目标向上找最近的按钮；不能等遍历到按钮后才记录，
+                    // 否则先匹配到内部图标时，禁用判断会被选择器层级绕过。
+                    for (let i = 0; i < e.path.length; i++) {
+                        if (e.path[i].nodeName === 'KS-BTN') {
+                            if ($(e.path[i]).disabled()) {
+                                return false;
+                            }
+                            break;
+                        }
                     }
                     const args = arguments;
                     //如果存在选择器则遍历所有触发路径
-                    if(selector){
+                    if (selector) {
                         const els = selectorAll(ele, selector);
-                        $.loop(e.path, function(val){
-                            if($.inArray(val, els)){
+                        for (let i = 0; i < e.path.length; i++) {
+                            const val = e.path[i];
+                            if (e.isStop) break;
+                            if ($.inArray(val, els)) {
                                 if (callback.apply(val, args) === false) {
                                     e.stop();
                                 }
                             }
-                        });
-                    }else{
+                        }
+                    } else {
                         if (callback.apply(ele, args) === false) {
                             e.stop();
                         }
                     }
                 };
-                if(!bindEventData[kid][evn]){
-                    bindEventData[kid][evn] = [];
+                if (!events[evn]) {
+                    events[evn] = [];
                 }
-                bindEventData[kid][evn].push({
-                    callback : callback,
-                    selector : selector,
-                    useCapture : useCapture,
-                    handler : handler
+                events[evn].push({
+                    callback: callback,
+                    selector: selector,
+                    useCapture: useCapture,
+                    listener: listener
                 });
                 /*
 				addEventListener
@@ -2111,8 +2243,7 @@ function $_KSA_$(document, undefined, K) {
 				参数2 = 回调函数
 				参数3 = true = 事件句柄在捕获阶段执行 false = 默认。事件句柄在冒泡阶段执行
 				 */
-                const realEvn = evn.replace(/\..*/, '');
-                ele.addEventListener(realEvn, handler.call, useCapture);
+                ele.addEventListener(nativeEventName(evn), listener, useCapture);
             })
         });
     };
@@ -2129,29 +2260,33 @@ function $_KSA_$(document, undefined, K) {
         };
         event = $.explode(' ', event, '');
         this.map(function (ele) {
-            const kid = $.objectID(ele);
+            const events = bindEventData.get(ele);
             $.loop(event, function (evn) {
-                const evnDt = bindEventData[kid] && bindEventData[kid][evn] ? bindEventData[kid][evn] : null;
-                evn = evn.replace(/\..*/, '');
+                const eventKey = evn; //登记表保留完整事件名，原生监听才去掉命名空间
+                const evnDt = events && events[eventKey] ? events[eventKey] : null;
+                evn = nativeEventName(evn);
                 if (evnDt) {
                     //如果没有指定 需删除的事件 则遍历删除所有
-                    let delN = 0;
+                    let hasListener = false;
                     $.loop(evnDt, function (val, i) {
                         if (val && (!isCall || val.callback === callback)) {
-                            ele.removeEventListener(evn, val.handler.call, val.useCapture);
+                            ele.removeEventListener(evn, val.listener, val.useCapture);
                             evnDt[i] = null;
-                            delN++;
+                        } else if (val) {
+                            hasListener = true;
                         }
                     });
-                    if (evnDt.length === delN) {
-                        delete bindEventData[kid][evn];
+                    if (!hasListener) {
+                        delete events[eventKey];
                     }
                 } else {
                     ele.removeEventListener(evn, callback, false);
                     ele.removeEventListener(evn, callback, true);
                 }
             })
-            $.isset(bindEventData[kid]) && $.isEmpty(bindEventData[kid]) && delete bindEventData[kid];
+            if (events && $.isEmpty(events)) {
+                bindEventData.delete(ele);
+            }
 
         });
         return this;
@@ -2165,13 +2300,32 @@ function $_KSA_$(document, undefined, K) {
     K.hover = function (a, b) {
         return this.mouseenter(a).mouseleave(b || a);
     }
-    K.one = function(event, callback) {
-      this.on(event, callback);
-      this.off(event, callback); // 首次触发后立即解绑
+    /**
+     * 绑定只触发一次的事件，事件字符串中的每个事件名分别计数
+     * @param {String} event 事件名称，多个以空格分隔，支持命名空间
+     * @param {Function} callback 首次触发时执行的回调
+     * @returns {$} 当前集合
+     */
+    K.one = function (event, callback) {
+        callback = callback ? callback : function () {
+            return false;
+        };
+        const events = $.explode(' ', event, '');
+        this.each(function (_, ele) {
+            $.loop(events, function (evn) {
+                const handler = function () {
+                    // 只解除当前元素、当前事件对应的本次包装监听
+                    $(ele).off(evn, handler);
+                    return callback.apply(this, arguments);
+                };
+                $(ele).on(evn, handler);
+            });
+        });
+        return this;
     }
     /**
-     * 文本框文字选中事件
-     * @param func
+     * 绑定 select 事件；不传函数时触发首个元素的 select 方法
+     * @param {Function} [func] 事件回调，第二个参数为当前选中的文本
      */
     K.select = function (func) {
         if ($.isset(func)) {
@@ -2262,7 +2416,7 @@ function $_KSA_$(document, undefined, K) {
             if ($.inArray(e.type, ['touchstart', 'mousedown'])) {
                 X = ex = (e.targetTouches ? e.targetTouches[0].pageX : e.pageX) || 0;
                 Y = ey = (e.targetTouches ? e.targetTouches[0].pageY : e.pageY) || 0;
-                startFun && startFun.call('', e, {currentX : ex, currentY : ey, startX : X, startY : Y});
+                startFun && startFun.call('', e, {currentX: ex, currentY: ey, startX: X, startY: Y});
                 isRun = true;
                 moveTime = e.timeStamp;
                 //鼠标或手指在元素上移动
@@ -2286,13 +2440,13 @@ function $_KSA_$(document, undefined, K) {
                 //动作存在 回调
                 if (action) {
                     moveFun && moveFun.call('', e, {
-                        action : action,
-                        moveX : cx,
-                        moveY : cy,
-                        currentX : ex,
-                        currentY : ey,
-                        startX : X,
-                        startY : Y
+                        action: action,
+                        moveX: cx,
+                        moveY: cy,
+                        currentX: ex,
+                        currentY: ey,
+                        startX: X,
+                        startY: Y
                     });
                 }
                 //阻止冒泡
@@ -2309,23 +2463,23 @@ function $_KSA_$(document, undefined, K) {
                 const mTime = e.timeStamp - moveTime;//整个触摸过程的时间
                 const isX = $.inArray(action, ['left', 'right']), isY = $.inArray(action, ['up', 'down']);
                 const //横向移动比例
-                      scaleX = (Math.abs(cx) / $(this).width(true) * 100),
-                      scaleY = (Math.abs(cy) / $(this).height(true) * 100); //纵向移动比例
+                    scaleX = (Math.abs(cx) / $(this).width(true) * 100),
+                    scaleY = (Math.abs(cy) / $(this).height(true) * 100); //纵向移动比例
                 //如果触摸时间超过800ms 移动比例必须超过50%才算一个动作
                 if (mTime >= 800 && ((isX && scaleX < 50) || (isY && scaleY < 50))) {
                     action = '';
                 }
                 if (!path || (path === 'X' && isX) || path === 'Y' && isY) {
                     endFun && endFun.call('', e, {
-                        action : action,
-                        moveX : cx,
-                        moveY : cy,
-                        currentX : ex,
-                        currentY : ey,
-                        startX : X,
-                        startY : Y,
-                        scaleX : scaleX,
-                        scaleY : scaleY
+                        action: action,
+                        moveX: cx,
+                        moveY: cy,
+                        currentX: ex,
+                        currentY: ey,
+                        startX: X,
+                        startY: Y,
+                        scaleX: scaleX,
+                        scaleY: scaleY
                     });
                 }
 
@@ -2348,7 +2502,7 @@ function $_KSA_$(document, undefined, K) {
     $.Event = function (name) {
         let events;
         try {
-            events = new Event(name, {bubbles : true, cancelable : true});
+            events = new Event(name, {bubbles: true, cancelable: true});
         } catch (e) {
             events = document.createEvent('Events');
             events.initEvent(name, true, true);
@@ -2380,11 +2534,10 @@ function $_KSA_$(document, undefined, K) {
     }
 
     /**
-     * 移除一个事件
-     * @param ele 绑定时对应的元素
-     * @param name 绑定时使用的事件名称
-     * @param func 绑定时的触发函数
-     * @param useCapture addEventListener第三个参数
+     * 从集合中的每个元素移除原生事件监听
+     * @param {String} name 绑定时使用的事件名称
+     * @param {Function} func 绑定时的触发函数
+     * @param {Boolean} useCapture addEventListener 第三个参数
      */
     K.removeEvent = function (name, func, useCapture) {
         this.map(function (ele) {
@@ -2393,8 +2546,10 @@ function $_KSA_$(document, undefined, K) {
     }
 
     /**
-     * 触发事件
-     * @param evn
+     * 在集合每个元素上触发事件，可携带 KSA 自定义回调参数
+     * @param {String} event 事件名称
+     * @param {*} [args] 写入事件对象 KSAcallbackArgs 的附加参数
+     * @returns {$} 当前集合
      */
     K.trigger = function (event, args) {
         this.map(function (ele) {
@@ -2410,7 +2565,9 @@ function $_KSA_$(document, undefined, K) {
     }
 
     /**
-     * 表单submit事件
+     * 绑定 submit 回调，或在未传回调时触发 submit
+     * @param {Function} [callFun] submit 事件处理函数
+     * @returns {$} 当前集合
      */
     K.submit = function (callFun) {
         if (callFun) {
@@ -2423,9 +2580,9 @@ function $_KSA_$(document, undefined, K) {
     /**
      * 根据两个直角边长推测三角度数
      * 必须是直角
-     * @param a A边长
-     * @param b B边长
-     * return {object}
+     * @param {Number} a 一条直角边长度或横向位移
+     * @param {Number} b 另一条直角边长度或纵向位移
+     * @returns {Object} 包含 scale、三边长度 c 及各角度 age 的结果
      */
     $.rightTriangleAge = function (a, b) {
         //已知四个坐标组成直角四边形 根据勾股定理推测出直角三角形后得到每个角的角度
@@ -2438,58 +2595,62 @@ function $_KSA_$(document, undefined, K) {
         bc = parseInt((bc / Math.PI * 180) * 10000) / 10000;
         //ac角度 = 90 - bc角度
         const ac = 90 - bc;
-        return {scale : bc, a : a, b : b, c : c, age : {ab : 90, ac : ac, bc : bc}};
+        return {scale: bc, a: a, b: b, c: c, age: {ab: 90, ac: ac, bc: bc}};
     }
-// ====================== 当前或指定url格式化为对象 ====================== //
+    /**
+     * 解析当前或指定 URL，可选合并查询参数并重新生成 url
+     * @param {String} [url] 待解析地址，省略时使用 location.href
+     * @param {String|Object} [param] 需要合并的查询参数
+     * @returns {Object} 包含 origin、pathname、search、hash、paths、get 等字段的解析结果
+     */
     $.url = function (url, param) {
-        let u = [];
-        if (url) {
-            u = url.match(/^((\w+:)?\/\/)?(.+\.\w+)?(:\d+)?([^?#]+)([^#]*)(#.*)?$/i);
-        }
+        const raw = url || location.href;              // 空则取当前地址，统一按绝对地址处理
+
+        // 先切 hash、search，剩下的 pathPart 含 authority + pathname
+        const hi = raw.indexOf('#');
+        const noHash = hi < 0 ? raw : raw.slice(0, hi);
+        const qi = noHash.indexOf('?');
+        const pathPart = qi < 0 ? noHash : noHash.slice(0, qi);
+
         const P = {
-            url : url ? url : location.href,
-            origin : url ? (u[1] || '') : location.origin,
-            https : url ? (u[2] && u[2] === 'https' ? true : false) : location.protocol,
-            host : url ? (u[3] || '') : location.hostname,
-            port : url ? (u[4] ? u[4].substr(1) : '') : location.port,
-            pathname : url ? (u[5] || '') : location.pathname,
-            search : url ? (u[6] || '') : location.search,
-            paths : [],
-            get : {},
-            hash : url ? (u[7] ? u[7] : '') : location.hash
+            url: raw,
+            origin: '', https: false, host: '', port: '',
+            pathname: pathPart,                         // 默认按相对地址处理
+            search: qi < 0 ? '' : noHash.slice(qi),
+            paths: [], get: {},
+            hash: hi < 0 ? '' : raw.slice(hi)
         };
+
+        // authority 前缀：scheme://host 或 //host；没匹配上说明是相对地址
+        const m = pathPart.match(/^((?:[a-z][a-z0-9+.-]*:)?\/\/[^/?#]+)/i);
+        let prefix = '';
+        if (m) {
+            prefix = m[1];
+            const u = new URL(raw, location.origin);
+            const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(raw);   // 区分显式 scheme 与协议相对
+            P.host = u.hostname;
+            P.port = u.port;
+            P.https = hasScheme && u.protocol === 'https:';
+            P.origin = hasScheme ? u.origin : '//' + u.host;
+            P.pathname = pathPart.slice(prefix.length);           // 去掉 authority，剩下路径
+        }
+
         P.get = $.urlGetObject(P.search);
-        let isParam = false;
         if (param && !$.isEmpty(param)) {
             param = $.isString(param) ? $.urlGetObject(param) : param;
-            isParam = true;
-        }
-        if (isParam) {
             P.get = $.arrayMerge(P.get, param);
-            P.search = !$.isEmpty(P.get) ? ('?' + $.urlGetString(P.get)) : '';
+            P.search = $.isEmpty(P.get) ? '' : '?' + $.urlGetString(P.get, true);
+            P.url = prefix + P.pathname + P.search + P.hash;      // 相对地址 prefix 为空，原样保留
         }
 
-        if (P.pathname) {
-            const pn = P.pathname;
-            //去掉前后/
-            $.loop(pn.split("/"), function (val, k) {
-                if (val !== '') {
-                    P.paths.push(val);
-                }
-            });
-        }
-
-        if (isParam) {
-            P.url = P.origin + P.host + (P.port ? (':' + P.port) : '') + P.pathname + P.search + P.hash;
-        }
+        P.paths = P.pathname.split('/').filter(Boolean);
         return P;
-    }
-
+    };
     /**
-     * 在url中添加一个参数
-     * @param url 需要添加的url
-     * @param query 参数：xxx=value
-     * @returns {string}
+     * 合并查询参数并返回新的 URL
+     * @param {String} url 需要添加参数的 URL
+     * @param {String|Object} query 查询参数字符串或对象
+     * @returns {String} 处理后的 URL
      */
     $.urlAdd = function (url, query) {
         return $.url(url, query).url;
@@ -2503,15 +2664,19 @@ function $_KSA_$(document, undefined, K) {
     $.urlGetObject = function (url) {
         const param = {};
         if ($.isString(url)) {
+            // 只去掉开头一个 ?，不解析完整 URL；urlAdd 的字符串参数也可能直接传入 a=1
             if (url.substr(0, 1) == '?') {
                 url = url.substr(1);
             }
-            $.loop(url.split("&"), function (val) {
-                val = val.split('=');
-                if (val['1']) {
-                    val['1'] = decodeURIComponent(val['1']);
-                    param[val['0']] = val['1'];
+            $.loop(url.split("&"), function (item) {
+                const equalIndex = item.indexOf('=');
+                // 无 '=' 或等号后为空的项继续忽略；键名不做解码
+                if (equalIndex === -1 || equalIndex === item.length - 1) {
+                    return;
                 }
+                const key = decodeURIComponent(item.slice(0, equalIndex));
+                // 第一个 '=' 后的内容全部保留；重复键由后者覆盖
+                param[key] = decodeURIComponent(item.slice(equalIndex + 1));
             });
         }
         return param;
@@ -2519,22 +2684,21 @@ function $_KSA_$(document, undefined, K) {
 
     /**
      * 对象转为url GET条件
-     * @param url
-     * @param isEncode 是否需要urlencode
-     * @returns {string}
+     * @param {Object} url 待序列化的查询参数对象
+     * @param {Boolean} [isEncode] 是否对参数值执行 encodeURIComponent
+     * @returns {String} 不含开头问号的查询字符串
      */
     $.urlGetString = function (url, isEncode) {
         let str = '';
         if ($.isObject(url)) {
             const u = [];
             $.loop(url, function (value, key) {
-                if (value === undefined) {
-                    value = '';
-                }
+                if (value === undefined || value === null) return;
                 if (isEncode) {
+                    key = encodeURIComponent(key);
                     value = encodeURIComponent(value);
                 }
-                key && value !== undefined && value !== null && u.push(key + "=" + value);
+                key && u.push(key + "=" + value);
             });
             str = $.implode('&', u);
         }
@@ -2542,131 +2706,219 @@ function $_KSA_$(document, undefined, K) {
     }
 
 // ====================== AJAX ====================== //
-    let jsonpID = 1;
+
+
     /**
-     * ajax方法与jQuery基本一致
-     * 注：data值不再做任何二次处理，直接放入FormData提交，所以POST时支持文件与参数同时传递，无需其他设置
-     * @param option
+     * 数据 转 FormData
+     * @param data json数据 或 element-form
+     * @returns {FormData|null}
+     */
+    $.toFormData = function (data) {
+        //检查this是否有表单
+        if (!data || !$.isObject(data)) return null;
+        if (this.isFormEle(data)) {
+            return new FormData(data);
+        }
+        if ($.isFormData(data)) return data;
+        //json转表单
+        const fd = new FormData();
+        $.loop(data, (val, key) => {
+            if ($.isBinaryObj(val)) {
+                fd.append(key, val, val.name);
+            } else if ($.isObject(val)) {
+                $.loop(val, function (v, k) {
+                    fd.append(key + '[' + k + ']', v);
+                });
+            } else {
+                fd.append(key, val);
+            }
+        });
+        return fd;
+    };
+
+    /**
+     * ajax 方法，API 与 jQuery.ajax 基本一致
+     * 注：data 不做二次处理，直接放入 FormData 提交，POST 时支持文件与参数同时传，无需额外设置
+     *
+     * @param {Object} option 配置对象
+     * @param {string}   [option.type='GET']     请求方法：GET / POST / JSON（JSON 表示以 application/json 发送 option.data）
+     * @param {string}   option.url              请求地址
+     * @param {Object|FormData} [option.data]    请求参数；对象会被自动转为 FormData（POST）或拼到 URL（GET）
+     * @param {Object}   [option.header]         自定义请求头键值对（注意：不是 jQuery 的 headers）
+     * @param {string}   [option.dataType='html'] 期望响应类型：html/text/xml/json
+     * @param {boolean}  [option.async=true]     是否异步；false 时为同步请求
+     * @param {number}   [option.timeout=0]      超时毫秒数；>0 且异步时才生效
+     * @param {boolean}  [option.withCredentials=false] 是否携带跨域凭证(cookie)
+     * @param {Function} [option.beforeSend]     open 和请求头设置完成后调用，可拿到 xhr，返回 false 可取消发送
+     * @param {Function} [option.progress]       上传进度回调，入参 percent(0-100)
+     * @param {Function} [option.downloadProgress]下载进度回调，入参 percent(0-100)
+     * @param {Function} [option.success]        成功回调（2xx），this=XHR，入参 (data)；JSON 解析失败时 data=null，仍进入此回调
+     * @param {Function} [option.error]          失败回调，this=XHR，入参 (data, status, statusText) 补充状态文本、区分超时标记
+     * @param {Function} [option.complete]       完成回调（成功/失败/超时都触发），this=XHR，入参 (data, status, statusText)
+     * @return {xhr} xhr实例，外部可主动abort取消请求
      */
     $.ajax = function (option) {
         let getType = option.type ? option.type.toUpperCase() : 'GET';
         const headers = option.header || {};
-        const dataType = option.dataType ? option.dataType.toLowerCase() : 'html';
-        const jsonpCallback = option.jsonpCallback || '';
-        const jsonp = option.jsonp;
+        let dataType = option.dataType ? option.dataType.toLowerCase() : 'html';
+
         let responseData;
         if ($.isObjectPlain(option.data)) {
-            option.data = Object.assign({}, option.data, {KAJAX : true});
+            option.data = Object.assign({}, option.data);
         } else if (!option.data) {
-            option.data = {KAJAX : true};
+            option.data = {};
         }
         option.async = option.async === undefined ? true : option.async;
-        option.progress = option.progress ? option.progress : null; //上传进度回调函数
-        //JSONP直接创建script插入到dom后回调
-        if (dataType == 'jsonp') {
-            //复制回调函数名
-            let copyCallback = $.isFunction(jsonpCallback) ? ('jsonpCallback' + (jsonpID++)) : jsonpCallback;
+        option.progress = option.progress ? option.progress : null;
+        //默认关闭跨域凭证
+        option.withCredentials = !!option.withCredentials;
 
-            window[copyCallback] = function () {
-                responseData = arguments;
+        //JSON分支不再强制覆盖外部传入的dataType
+        if (getType === 'POST') {
+            if (!(option.data instanceof FormData)) {
+                option.data = $.toFormData(option.data);
             }
-            option.data.jsonpCallback = copyCallback;
-            const script = document.createElement('script');
-            script.src = $.urlAdd(option.url, option.data);
-            script.type = 'text/javascript';
-            $(script).on('load', function (e) {
-                const result = responseData[0];
-                $(this).remove();
-
-                if (jsonpCallback == copyCallback) {
-                    window[jsonpCallback] = window[jsonpCallback];
-                }
-                if (responseData && $.isFunction(jsonpCallback)) {
-                    jsonpCallback.call(this, result);
-                }
-
-                if (e.type == 'error') {
-                    $.isFunction(option.error) && option.error.call(this, result);
-                } else {
-                    $.isFunction(option.success) && option.success.call(this, result);
-                }
-                option.complete && option.complete.call(this, result); //请求完成执行回调
-            });
-            document.head.appendChild(script);
-            copyCallback = responseData = null;
-
-            //其他ajax请求采用XMLHttp
-        } else {
-
-            if (getType == 'POST') {
-                if (!(option.data instanceof FormData)) {
-                    let _data = new FormData();
-                    $.loop(option.data, function (val, key) {
-                        if ($.isObject(val)) {
-                            $.loop(val, function (v, k) {
-                                _data.append(key + '[' + k + ']', v);
-                            });
-                        } else {
-                            _data.append(key, val);
-                        }
-                    });
-                    option.data = _data;
-                    _data = '';
-                }
-            } else if (getType == 'GET') {
-                option.url = $.urlAdd(option.url, option.data);
-            }else if(getType == 'JSON'){
-                headers['Content-Type'] = 'application/json';
-                option.data = JSON.stringify(option.data);
-                getType = 'POST';
-            }
-
-            const A = new XMLHttpRequest();
-            if (A.upload) {
-                A.upload.addEventListener('progress', function (event) {
-                    const percent = Math.round((event.loaded / event.total) * 100);
-                    option.progress && option.progress(percent);
-                });
-            }
-
-            A.open(getType, option.url, option.async);
-
-            $.loop(headers, function (val, k) {
-                A.setRequestHeader(k, val);
-            });
-
-            let result = null;
-            A.onreadystatechange = function () {
-                if (A.readyState !== 4) return;
-                result = A.responseText;
-                if (A.status >= 200 && A.status < 300) {
-                    if (dataType === 'script') {
-                        (1, eval)(result);
-                    } else if (dataType === 'xml') {
-                        result = A.responseXML;
-                    } else if (dataType === 'json') {
-                        result = /^\s*$/.test(result) ? null : JSON.parse(result);
-                    }
-                    $.isFunction(option.success) && option.success.call(A, result);
-                } else {
-                    $.isFunction(option.error) && option.error.call(A, result, A.status);
-                }
-                option.complete && option.complete.call(A, result, A.status); //请求完成执行回调
-            };
-
-            //超时处理
-            if (option.async !== false && option.timeout > 0) {
-                setTimeout(function () {
-                    A.onreadystatechange = function () {};
-                    A.abort();
-                    $.isFunction(option.error) && option.error.call(A, result, A.status);
-                    option.complete && option.complete.call(A, result, A.status); //请求完成执行回调
-                }, option.timeout)
-            }
-
-            A.send(option.data);
+        } else if (getType === 'GET') {
+            option.url = $.urlAdd(option.url, option.data);
+        } else if (getType === 'JSON') {
+            headers['Content-Type'] = 'application/json';
+            option.data = JSON.stringify(option.data);
+            getType = 'POST';
         }
-    }
+
+        const A = new XMLHttpRequest();
+        //开启跨域凭证携带
+        A.withCredentials = option.withCredentials;
+
+        //上传进度
+        if (A.upload) {
+            A.upload.addEventListener('progress', function (event) {
+                if (event.lengthComputable && option.progress) {
+                    option.progress(Math.round((event.loaded / event.total) * 100));
+                }
+            });
+        }
+        //下载进度监听
+        A.addEventListener('progress', function (event) {
+            if (event.lengthComputable && option.downloadProgress) {
+                const percent = Math.round((event.loaded / event.total) * 100);
+                option.downloadProgress(percent);
+            }
+        });
+
+        A.open(getType, option.url, option.async);
+
+        $.loop(headers, function (val, k) {
+            A.setRequestHeader(k, val);
+        });
+
+        //beforeSend钩子，返回false终止请求
+        if ($.isFunction(option.beforeSend)) {
+            const canSend = option.beforeSend.call(A, A);
+            if (canSend === false) {
+                return A;
+            }
+        }
+
+        let timer = null;
+        let isTimeout = false; //超时标记
+        let result = null;
+        A.onreadystatechange = function () {
+            if (A.readyState !== 4) return;
+            // 响应头或部分正文到达时 readyState 也会变化，只有完成后才能撤销超时保护。
+            timer && clearTimeout(timer);
+            result = A.responseText;
+            let statusText = A.statusText;
+            //超时优先标记
+            if (isTimeout) {
+                $.isFunction(option.error) && option.error.call(A, result, 'timeout', statusText);
+            } else if (A.status >= 200 && A.status < 300) {
+                if (dataType === 'xml') {
+                    result = A.responseXML;
+                } else if (dataType === 'json') {
+                    try {
+                        result = JSON.parse(result);
+                    } catch (e) {
+                        result = null;
+                    }
+                }
+                $.isFunction(option.success) && option.success.call(A, result);
+            } else {
+                //把原生status、statusText透出
+                $.isFunction(option.error) && option.error.call(A, result, A.status, statusText);
+            }
+            option.complete && option.complete.call(A, result, A.status, A.statusText);
+        };
+
+        //超时处理
+        if (option.async !== false && option.timeout > 0) {
+            timer = setTimeout(function () {
+                isTimeout = true;
+                A.abort();
+            }, option.timeout);
+        }
+
+        A.send(option.data);
+        return A;
+    };
+
+    /**
+     * POST 快速ajax请求
+     * @param {string} url 请求地址
+     * @param {Object|FormData} [data={}] 请求参数
+     * @param {Function|null} [successFunc=null] 成功回调
+     * @param {Function|null} [errorFunc=null] 失败回调
+     * @param {boolean} [isJson=true] 返回内容是否解析为JSON
+     * @param {Function|null} [progressFunc=null] 上传进度回调
+     * @param {boolean} [isSync=false] 是否同步请求
+     * @param {number} [timesout=0] 超时毫秒
+     * @param {boolean} [withCredentials=false] 跨域携带cookie
+     * @param {Function|null} [beforeSendFunc=null] 发送前钩子
+     */
+    $.ajaxPost = function (url, data = {}, successFunc = null, errorFunc = null, isJson = true, progressFunc = null, isSync = false, timesout = 0, withCredentials = false, beforeSendFunc = null) {
+        const opt = {
+            type: 'POST',
+            url: url,
+            data: data,
+            async: !isSync,
+            dataType : isJson ? 'json' : '',
+            timeout: timesout,
+            progress: progressFunc,
+            success: successFunc,
+            error: errorFunc,
+            withCredentials: withCredentials,
+            beforeSend: beforeSendFunc
+        };
+        return $.ajax(opt);
+    };
+
+    /**
+     * GET 快速ajax请求
+     * @param {string} url 请求地址
+     * @param {Function|null} [successFunc=null] 成功回调
+     * @param {Function|null} [errorFunc=null] 失败回调
+     * @param {boolean} [isJson=true] 返回内容是否解析为JSON
+     * @param {boolean} [isSync=false] 是否同步请求
+     * @param {number} [timesout=0] 超时毫秒
+     * @param {boolean} [withCredentials=false] 跨域携带cookie
+     * @param {Function|null} [beforeSendFunc=null] 发送前钩子
+     */
+    $.ajaxGet = function (url, successFunc = null, errorFunc = null, isJson = true, isSync = false, timesout = 0, withCredentials = false, beforeSendFunc = null) {
+        const opt = {
+            type: 'GET',
+            url: url,
+            async: !isSync,
+            dataType : isJson ? 'json' : '',
+            timeout: timesout,
+            success: successFunc,
+            error: errorFunc,
+            withCredentials: withCredentials,
+            beforeSend: beforeSendFunc
+        };
+        return $.ajax(opt);
+    };
+
+
 // ====================== 元素监听 ====================== //
 
 
@@ -2704,7 +2956,8 @@ function $_KSA_$(document, undefined, K) {
         this.setTimeoutMap[skey] = window.setTimeout(func, time);
     }
 
-    const autoIDMap = {};
+    // 按业务 key 保存自增序号；不同 key 独立计数，用于生成进度条、动画等局部唯一标识
+    const autoIDMap = Object.create(null);
     /**
      * 根据key获得一个自增ID
      * @param key
@@ -2723,93 +2976,68 @@ function $_KSA_$(document, undefined, K) {
     let _KSAobjectIDIndex = 1;
 
     /**
-     * 获取一个对象的唯一ID
-     * 支持 对象、数组、函数
-     * @param obj
-     * @returns {number}
+     * 获取、设置或删除对象的唯一 ID，支持 DOM、普通对象、数组和函数
+     * @param {*} obj 目标对象
+     * @param {*} [newID] 传入时设置新 ID；传入空字符串时删除已有 ID
+     * @returns {Number|undefined} 对象当前的 ID；部分不支持的类型或删除路径可能返回 undefined
      */
     $.objectID = function (obj, newID) {
-        const keyName = '_uniqueID_';
-        const isValue = $.isset(newID);
-        const isdel = newID === '';
-        if (obj instanceof HTMLElement) {
-            if (isdel) {
-                $.isset(obj[keyName]) && delete obj[keyName];
-            } else if (isValue) {
-                obj[keyName] = newID;
-            } else {
-                if (!obj[keyName]) {
-                    obj[keyName] = _KSAobjectIDIndex++;
-                }
-            }
-            return obj[keyName];
-        } else if ($.isWindow(obj)) {
+        if ($.isWindow(obj)) {
             return 0;
-        } else if ($.isObject(obj)) {
-            if (isdel) {
-                $.isset(obj[keyName]) && delete obj[keyName];
-            } else if (isValue) {
-                $.objectID(obj);
-                Object.defineProperty(obj, keyName, {
-                    value : newID,
-                    enumerable : false,
-                    writable : true
-                });
-                return newID;
-            } else {
-                if (!$.isset(obj[keyName])) {
-                    Object.defineProperty(obj, '_uniqueIDFunc_', {
-                        value : function () {
-                            if (!$.isset(this[keyName])) {
-                                Object.defineProperty(this, keyName, {
-                                    value : _KSAobjectIDIndex++,
-                                    enumerable : false,
-                                    writable : true
-                                });
-                            }
-                            return this[keyName];
-                        },
-                        enumerable : false,
-                        writable : false
-                    });
-                    obj._uniqueIDFunc_();
-                }
-                return obj[keyName];
-            }
-        } else if ($.isFunction(obj)) {
-            if (isdel) {
-                $.isset(obj.prototype[keyName]) && delete obj.prototype[keyName];
-            } else if (isValue) {
-                obj.prototype[keyName] = newID;
-            } else {
-                if (!obj.prototype[keyName]) {
-                    obj.prototype[keyName] = _KSAobjectIDIndex++;
-                }
-                return obj.prototype[keyName];
-            }
-
         }
+        if (!obj || (typeof obj !== 'object' && typeof obj !== 'function')) {
+            return;
+        }
+        if (newID === '') {
+            objectIDs.delete(obj);
+            return;
+        }
+        if ($.isset(newID)) {
+            objectIDs.set(obj, newID);
+            return newID;
+        }
+        if (!objectIDs.has(obj)) {
+            objectIDs.set(obj, _KSAobjectIDIndex++);
+        }
+        return objectIDs.get(obj);
     }
 // ====================== TPL模板语法 ====================== //
-    $.tplSet = function(){
+    /**
+     * 调用 Vue.set 为响应式对象新增或更新属性，参数与 Vue.set 一致
+     */
+    $.tplSet = function () {
         Vue.set.apply(Vue, arguments);
     }
-    $.tplDelete = function(){
+    /**
+     * 调用 Vue.delete 删除响应式对象属性，参数与 Vue.delete 一致
+     */
+    $.tplDelete = function () {
         Vue.delete.apply(Vue, arguments);
     }
 
-    $.tpl = function(Config){
-        if(!$.__VUEignoredElements) {
+    /**
+     * 初始化 KSA 模板，转换 if/loop 等模板语法并交给 Vue 渲染
+     * @param {Object} Config Vue 配置，另支持 el、tpl、init 等 KSA 约定字段
+     * @returns {Object} Vue 实例
+     */
+    $.tpl = function (Config) {
+        if (!$.__VUEignoredElements) {
             $.__VUEignoredElements = true;
-            Vue.config.ignoredElements = ['ks-collapse', 'ks-collapse-title', 'ks-card', 'ks-card', 'ks-card-title', 'ks-input-group', 'ks-btn', 'ks-tag', 'ks-btn', 'ks-btn', 'ks-input-group', 'ks-btn', 'ks-btn', 'ks-card', 'ks-card-title', 'ks-input-group', 'ks-btn', 'ks-form', 'ks-form-item', 'ks-input-group', 'ks-btn', 'ks-input-group', 'ks-btn', 'ks-form-item', 'ks-btn', 'ks-card', 'ks-card-title', 'ks-input-group', 'ks-btn', 'ks-card', 'ks-row', 'ks-col', 'ks-empty', 'ks-page', 'ks-drop', 'ks-tab', 'ks-tab-item', 'ks-alert', 'ks-progress', 'ks-price', 'ks-star', 'ks-announcement'];
+            Vue.config.ignoredElements = [
+                'ks-collapse', 'ks-collapse-title', 'ks-card', 'ks-card-title',
+                'ks-input-group', 'ks-btn', 'ks-tag', 'ks-form', 'ks-form-item',
+                'ks-row', 'ks-col', 'ks-empty', 'ks-page', 'ks-drop', 'ks-tab',
+                'ks-tab-item', 'ks-alert', 'ks-progress', 'ks-price', 'ks-star',
+                'ks-announcement'
+            ];
             // 注册一个全局自定义指令 `v-ks-select`
             Vue.directive('ks-select', {
                 // 当被绑定的元素插入到 DOM 中时……
                 inserted(el, binding, vnode) {
                     // $(el).trigger('input').trigger('change').trigger('KSADOMchange', ['attr.val', binding.value, '']);
                 },
-                componentUpdated(el, binding, vnode){
-                    if(binding.value != binding.oldValue){
+                componentUpdated(el, binding, vnode) {
+                    if (binding.value != binding.oldValue) {
                         $(el).trigger('input').trigger('change').trigger('KSADOMchange', ['attr.val', binding.value, binding.oldValue]);
                     }
                 }
@@ -2819,8 +3047,8 @@ function $_KSA_$(document, undefined, K) {
         let eleIsSript;
         if (Config.el) {
             originalEL = $(Config.el);
-            eleIsSript = originalEL[0].tagName ==='SCRIPT';
-            if(!Config.tpl){
+            eleIsSript = originalEL[0].tagName === 'SCRIPT';
+            if (!Config.tpl) {
                 Config.tpl = originalEL.html();
             }
         }
@@ -2828,12 +3056,13 @@ function $_KSA_$(document, undefined, K) {
         const renderFunc = Config.render;
         delete Config.render;
         const _Rn = {
-            Template : Config.tpl.trim(),
-            el : '',
-            init : function(){
+            Template: Config.tpl.trim(),
+            el: '',
+            // 先转换模板，再创建 Vue 实例并在渲染完成后移除非包裹节点
+            init: function () {
                 const ts = this;
                 ts.formatHTML();
-                Config.mounted = function(){
+                Config.mounted = function () {
 
                     Config.methods.$data = Config.data;
 
@@ -2852,8 +3081,9 @@ function $_KSA_$(document, undefined, K) {
                 Config.el = this.el;
                 return new Vue(Config);
             },
-            formatHTML : function () {
-                let code = '<div>'+this.Template+'</div>';
+            // 将 KSA 的 if、loop、else 等简写转换为 Vue 模板指令
+            formatHTML: function () {
+                let code = '<div>' + this.Template + '</div>';
                 //规整语法 去掉{{}}里面的空白字符
                 code = code.replace(/{{(.*?)}}/g, function () {
                     let str = arguments[1].trim();
@@ -2864,41 +3094,45 @@ function $_KSA_$(document, undefined, K) {
                     str = str.replace('&nbsp;', ' ');
                     return '{{' + str + '}}';
                 });
-                code = code.replace(/(<select.*?v-model=["'](.*?)["'])/ig, function(){
-                        return arguments[0]+' v-ks-select="'+arguments[2]+'"'
-                    });
+                code = code.replace(/(<select.*?v-model=["'](.*?)["'])/ig, function () {
+                    return `${arguments[0]} v-ks-select="${arguments[2]}"`;
+                });
+
                 code = code.replace(/{{(((if|loop)(\s+.*?))|(\/(if|loop)))}}/g, function () {
                     const arg = arguments;
                     if (arg[1].substr(0, 1) === '/') {
-                        return '</template>';
+                        // {{/if}}、{{/loop}} → </template>
+                        return `</template>`;
                     } else {
                         arg[4] = arg[4].trim();
-                        if(arg[3] === 'loop'){
+                        if (arg[3] === 'loop') {
                             const st = arg[4].split(' ');
-                            if(st[2]){
-                                return '<template v-for="('+st[2]+', '+st[1]+') in '+st[0]+'">';
-                            }else{
-                                return '<template v-for="'+st[1]+' in '+st[0]+'">';
+                            if (st[2]) {
+                                return `<template v-for="(${st[2]}, ${st[1]}) in ${st[0]}">`;
+                            } else {
+                                return `<template v-for="${st[1]} in ${st[0]}">`;
                             }
-                        }else{
-                            return '<template v-if="'+arg[4]+'">';
+                        } else {
+                            return `<template v-if="${arg[4]}">`;
                         }
                     }
                 });
+
                 code = code.replace(/{{elseif\s(.*?)}}/g, function () {
-                    return '</template><template v-else-if="' + arguments[1] + '">';
+                    return `</template><template v-else-if="${arguments[1]}">`;
                 });
+
                 code = code.replace(/{{else}}/g, function () {
-                    return '</template><template v-else>';
+                    return `</template><template v-else>`;
                 });
 
                 const el = document.createRange().createContextualFragment(code);
                 this.el = el.childNodes[0];
                 this.el.style.display = 'none';
-                if(eleIsSript){
+                if (eleIsSript) {
                     originalEL.after(this.el).remove();
                     originalEL = this.el;
-                }else{
+                } else {
                     originalEL.html(this.el);
                 }
             }
@@ -2908,23 +3142,101 @@ function $_KSA_$(document, undefined, K) {
 
 // ====================== 判断与重写函数类 ====================== //
 
+    /**
+     * 判断对象是否为 window
+     * @param {*} obj 待判断的值
+     * @returns {*} 通常作为布尔结果使用；obj 为假值时可能原样返回该假值
+     */
     $.isWindow = function isWindow(obj) {
         return $.isObject(obj) && obj === obj.window;
     };
 
+    /**
+     * 判断对象是否为 document 节点
+     * @param {*} obj 待判断的值
+     * @returns {*} 通常作为布尔结果使用；obj 为假值时可能原样返回该假值
+     */
     $.isDocument = function (obj) {
         return $.isObject(obj) && obj.nodeType == obj.DOCUMENT_NODE;
     }
 
-    $.isArray = function (v) {
-        return $.isObject(v) && v.constructor == Array;
+    /**
+     * 判断值是否为当前环境中的 DOM Node
+     * @param {*} value 待判断的值
+     * @returns {Boolean}
+     */
+    $.isNode = function (value) {
+        return typeof Node !== 'undefined' && value instanceof Node;
     }
 
     /**
-     * 模拟php isset
-     * @param key
-     * @param str 指定需要检测的字符串 可选
+     * 判断值是否为数组
+     * @param {*} v 待判断的值
+     * @returns {*} 数组返回 true，否则通常为 false；v 为假值时可能原样返回该假值
+     */
+    $.isArray = Array.isArray;
+
+    /**
+     * 检查元素是否为form表单对象
+     * @param el 可选传入元素
      * @returns {boolean}
+     */
+    $.isFormEle = function (el) {
+        el = el ?? this[0];
+        return el instanceof HTMLFormElement;
+    }
+    /**
+     * 检查值是否为 Blob 对象
+     * @param v
+     * @returns {boolean}
+     */
+    $.isBlobObj = function (v) {
+        return typeof Blob !== 'undefined' && v instanceof Blob;
+    };
+    /**
+     * 检查值是否为 File 对象
+     * @param v
+     * @returns {boolean}
+     */
+    $.isFileObj = function (v) {
+        return typeof File !== 'undefined' && v instanceof File;
+    };
+    /**
+     * 检查值是否为 二进制 对象
+     * @param v
+     * @returns {boolean}
+     */
+    $.isBinaryObj = function (v) {
+        return $.isBlobObj(v) || $.isFileObj(v);
+    }
+
+    /**
+     * 检查值是否为 Date 对象
+     * @param v
+     * @returns {boolean}
+     */
+    $.isDate = function (v) {
+        try {
+            return Object.prototype.toString.call(v) === '[object Date]';
+        } catch (e) {
+            return false;
+        }
+    };
+
+    /**
+     * 判断值是否为 FormData 对象
+     * @param {*} v 待判断的值
+     * @returns {Boolean}
+     */
+    $.isFormData = function (v) {
+        return v instanceof FormData;
+    }
+
+    /**
+     * 判断变量是否已定义；提供第二参时改为判断字符串中是否不包含该子串
+     * @param {*} key 待检测变量，或第二参存在时的原字符串
+     * @param {String} [str] 需要排除的子串
+     * @returns {boolean} 未传第二参时，仅 undefined 返回 false；null 仍算已定义
      */
     $.isset = function (key, str) {
         if (str !== undefined) {
@@ -2933,52 +3245,109 @@ function $_KSA_$(document, undefined, K) {
             return typeof (key) !== 'undefined';
         }
     }
+    /**
+     * 判断值是否严格等于 true
+     * @param {*} v 待判断的值
+     * @returns {Boolean}
+     */
     $.isTrue = function (v) {
         return v === true;
     }
+    /**
+     * 判断值是否严格等于 false
+     * @param {*} v 待判断的值
+     * @returns {Boolean}
+     */
     $.isFalse = function (v) {
         return v === false;
     }
+    /**
+     * 判断值是否为数组或具有有效 length 的类数组对象，排除函数、window、字符串和数字
+     * @param {*} obj 待判断的值
+     * @returns {Boolean}
+     */
     $.isArrayLike = function (obj) {
-
-        if ($.isFunction(obj) || $.isWindow(obj) || $.isString(obj) || $.isNumber(obj)) {
+        if ($.isFunction(obj) || $.isWindow(obj) || $.isString(obj) || $.isNumber(obj) || !obj) {
             return false;
         }
-
-        const length = !!obj && "length" in obj && obj.length, type = typeof (obj);
-        return type === "array" || length === 0 || (typeof length === "number" && length > 0 && (length - 1) in obj);
+        if (typeof NodeList !== 'undefined' && (obj instanceof NodeList || obj instanceof HTMLCollection)) {
+            return true;
+        }
+        const length = obj.length;
+        return Array.isArray(obj) || length === 0 || (typeof length === 'number' && length > 0 && (length - 1) in obj);
     };
 
+    /**
+     * 判断值是否具有可循环的数组或类数组 length 结构
+     * @param {*} obj 待判断的值
+     * @returns {Boolean}
+     */
     $.isLoop = function (obj) {
         const length = !!obj && "length" in obj && obj.length, type = typeof (obj);
         return type === "array" || length === 0 || (typeof length === "number" && length > 0 && (length - 1) in obj);
     };
 
+    /**
+     * 判断值是否为数字或可转换为数字的字符串
+     * @param {*} v 待判断的值
+     * @returns {Boolean}
+     */
     $.isNumber = function (v) {
-        const tp = typeof (v);
-        return (tp === 'string' || tp === 'number') && !isNaN(v);
+        return ((typeof v === 'string' && v.trim() !== '') || typeof v === 'number') && Number.isFinite(Number(v));
     }
 
+    /**
+     * 判断值是否为布尔类型
+     * @param {*} v 待判断的值
+     * @returns {Boolean}
+     */
     $.isBool = function (v) {
         return typeof (v) === 'boolean';
     }
 
+    /**
+     * 判断值是否为非 null 的对象（含数组）
+     * @param {*} v 待判断的值
+     * @returns {*} 对象返回 true；v 为假值时原样返回该假值，其他非对象值返回 false
+     */
     $.isObject = function (v) {
         return v && typeof (v) === 'object';
     }
 
+    /**
+     * 判断值是否为普通对象，即原型为 Object.prototype 且不是 window
+     * @param {*} v 待判断的值
+     * @returns {*} 普通对象返回 true，否则通常为 false；v 为假值时可能原样返回该假值
+     */
     $.isObjectPlain = function (v) {
-        return $.isObject(v) && !$.isWindow(v) && Object.getPrototypeOf(v) === Object.prototype;
+        if (!$.isObject(v) || $.isWindow(v)) return false;
+        const proto = Object.getPrototypeOf(v);
+        return proto === null || Object.getPrototypeOf(proto) === null;
     }
 
+    /**
+     * 判断值是否为字符串类型
+     * @param {*} v 待判断的值
+     * @returns {Boolean}
+     */
     $.isString = function (v) {
         return typeof (v) === 'string';
     }
+    /**
+     * 判断值是否为函数
+     * @param {*} v 待判断的值
+     * @returns {*} 函数返回 true；非函数的真值返回 false，假值入参可能原样返回
+     */
     $.isFunction = function (v) {
         return v && typeof (v) === 'function';
     }
 
 
+    /**
+     * 判断对象是否没有可枚举键，或值是否为空字符串、undefined
+     * @param {*} v 待判断的值
+     * @returns {Boolean}
+     */
     $.isEmpty = function (v) {
         if ($.isObject(v)) {
             return Object.keys(v).length === 0;
@@ -2988,18 +3357,18 @@ function $_KSA_$(document, undefined, K) {
     }
 
     /**
-     * 判断是否是一个元素节点
-     * @param dom
-     * @returns {boolean}
+     * 判断是否为 HTMLElement、Node、NodeList，或具有 nodeType/nodeName 的类 DOM 对象
+     * @param {*} dom 待判断的值；字符串和空值返回假值
+     * @returns {Boolean|undefined} 是否为支持的 DOM 数据，提前排除时返回 undefined
      */
     $.isDomAll = function (dom) {
         if (!dom || $.isString(dom)) {
             return;
         }
         return dom instanceof HTMLElement ||
-               dom instanceof Node ||
-               dom instanceof NodeList ||
-               ($.isObject(dom) && dom.nodeType && $.isString(dom.nodeName))
+            dom instanceof Node ||
+            dom instanceof NodeList ||
+            ($.isObject(dom) && dom.nodeType && $.isString(dom.nodeName))
     }
 
     /**
@@ -3011,64 +3380,84 @@ function $_KSA_$(document, undefined, K) {
         return !!(e && e.nodeType === 1 && document.documentElement.contains(e));
     }
 
+    /**
+     * 判断值是否严格等于 null
+     * @param {*} v 待判断的值
+     * @returns {Boolean}
+     */
     $.isNull = function (v) {
         return v === null;
     }
 
+    /**
+     * 按宽松比较查找值是否存在于集合；val 为数组时，判断集合项是否存在于该数组中
+     * @param {*} val 要查找的值或候选值数组
+     * @param {Array|Object} dt 被查找的集合
+     * @param {Boolean} [rkey] 为真时返回首次命中的键名
+     * @returns {*} 未命中返回 false；rkey 为真时返回首次命中的键名，否则返回 true
+     */
     $.inArray = function (val, dt, rkey) {
         let S = false;
         const valisArr = $.isArray(val);
         $.loop(dt, function (v, k) {
             if ((valisArr && $.inArray(v, val)) || (!valisArr && val == v)) {
                 S = rkey ? k : true;
-                return S;
+                // 返回 true 中止 $.loop，确保保留首次命中结果
+                return true;
             }
         });
         return S;
     }
 
+    /**
+     * 统计集合数量：数组及类数组沿用 length，普通对象统计可枚举键，非对象返回 0
+     * @param {*} dt 待统计的数据
+     * @returns {Number} 数量
+     */
     $.count = function (dt) {
-        if ($.isObject(dt)) {
-            let S = 0;
-            $.loop(dt, function(){
-                S++;
-            });
-            return S;
-        };
-        return 0;
+        if (!$.isObject(dt)) {
+            return 0;
+        }
+        // 可按类数组遍历的对象沿用 length；普通对象及稀疏数组按实际可枚举键计数。
+        return $.isArrayLike(dt) ? dt.length : Object.keys(dt).length;
     }
 
+    /**
+     * 将第二个及之后对象的键值依次合并到第一个对象，也作为 $.extend 使用
+     * @param {Object} [target] 合并目标，省略时新建对象
+     * @param {...Object} [sources] 一个或多个来源对象
+     * @returns {Object} 合并后的目标对象
+     */
     $.arrayMerge = function () {
         const arr = arguments[0] || {};
-        $.loop(arguments, function (value, key) {
-            if (key > 0 && $.isObject(value)) {
+        for (let i = 1; i < arguments.length; i++) {
+            const value = arguments[i];
+            // 保留 $.loop 的原有遍历规则：普通对象取键，数组/类数组按索引。
+            if ($.isObject(value)) {
                 $.loop(value, function (val, k) {
                     arr[k] = val;
                 });
             }
-        });
+        }
         return arr;
     }
 
     /**
-     * 将任何数据转为数组
-     * @param dt
+     * 将数组、DOM、NodeList、KSA 集合或标量转换为数组
+     * @param {*} dt 待转换的数据
+     * @returns {Array|undefined} 转换后的数组；不支持的对象类型返回 undefined
      */
     $.toArray = function (dt) {
         const tp = typeof (dt);
         if ($.isArray(dt)) {
             return dt;
         } else if (tp === 'object') {
-            if (dt instanceof HTMLElement || dt instanceof Node) {
+            if (dt instanceof Node) {
                 return [dt];
-            } else if (dt instanceof NodeList) {
-                return [].slice.call(dt);
             } else if (dt instanceof $) {
-                const newdt = [];
-                dt.each(function (_, e) {
-                    newdt.push(e);
-                });
-                return newdt;
+                return [].slice.call(dt);
+            } else if ($.isArrayLike(dt)) {
+                return [].slice.call(dt);
             }
         } else {
             return [dt];
@@ -3100,6 +3489,12 @@ function $_KSA_$(document, undefined, K) {
         return str;
     }
 
+    /**
+     * 使用指定连接符将数组或集合的值拼接为字符串
+     * @param {String} n 连接符
+     * @param {Array|Object} arr 待拼接集合
+     * @returns {String} 拼接结果
+     */
     $.implode = function (n, arr) {
         let s = '', str = '';
         $.loop(arr, function (v) {
@@ -3109,37 +3504,55 @@ function $_KSA_$(document, undefined, K) {
         return str;
     }
 
+    /**
+     * 从对象或数组中删除指定键；多个键名以空格分隔
+     * @param {Object|Array} dt 原对象或数组
+     * @param {String} keys 要删除的键名，多个以空格分隔
+     * @returns {Object|Array} 处理后的原数据
+     */
     $.unset = function (dt, keys) {
-        const at = $.isObject(dt) ? 'object' : ($.isArray(dt) ? 'array' : null);
-        if (at) {
+        if ($.isObject(dt)) {
             keys = $.explode(' ', keys, '');
-
-            $.loop(dt, function (v, k) {
-                if ($.inArray(k, keys)) {
-                    if (at == 'object') {
-                        delete dt[k];
-                    } else {
-                        dt.splice(k, 1);
-                    }
-                }
-            });
+            if ($.isArray(dt)) {
+                keys.sort(function (a, b) { return b - a; });
+                $.loop(keys, function (k) {
+                    dt.splice(k, 1);
+                });
+            } else {
+                $.loop(keys, function (k) {
+                    delete dt[k];
+                });
+            }
         }
         return dt;
     }
 
+    /**
+     * 去除字符串首尾空白或指定字符
+     * @param {*} str 待处理值，会先转为字符串
+     * @param {String} [char] 指定要去除的字符；省略时使用原生 trim
+     * @returns {String} 处理后的字符串
+     */
     $.trim = function (str, char) {
         str = str.toString();
         if (char) {
-            str = str.replace(new RegExp('^\\' + char + '+', 'g'), '');
-            str = str.replace(new RegExp('\\' + char + '+$', 'g'), '')
+            char = char.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            str = str.replace(new RegExp('^' + char + '+|' + char + '+$', 'g'), '');
         } else {
             str = str.trim();
         }
         return str;
     }
 
+    /**
+     * 将标量或对象、数组中的每个值递归转为整数或浮点数，无法转换时为 0
+     * @param {*} value 待转换的值
+     * @param {Boolean} [isFloat] 为 true 时使用 parseFloat，否则使用 parseInt
+     * @returns {*} 转换后的值或原容器
+     */
     function _intval(value, isFloat) {
-        if ($.isObject(value) || $.isArray(value)) {
+        // 数组本身也属于对象，统一交给 $.loop 原地递归转换。
+        if ($.isObject(value)) {
             $.loop(value, function (v, k) {
                 value[k] = _intval(v, isFloat);
             });
@@ -3149,52 +3562,93 @@ function $_KSA_$(document, undefined, K) {
         return value;
     }
 
+    /**
+     * 将值或集合中的值递归转换为整数，无法转换时为 0
+     * @param {*} value 待转换的值
+     * @returns {*} 转换结果
+     */
     $.intval = function (value) {
         return _intval(value);
     }
 
+    /**
+     * 将值或集合中的值递归转换为浮点数，无法转换时为 0
+     * @param {*} value 待转换的值
+     * @returns {*} 转换结果
+     */
     $.floatval = function (value) {
         return _intval(value, true);
     }
 
+    /**
+     * 检查字符串中是否包含指定值或候选值数组中的任意一项
+     * @param {*} str 原字符串或可转换为字符串的值
+     * @param {String|Array<String>} val 要查找的值或候选值数组
+     * @param {Number} [len] 大于 0 时先从该索引截取字符串
+     * @returns {Boolean} 是否包含任一目标值
+     */
     $.strpos = function (str, val, len) {
         str = str.toString();
         str = len > 0 ? str.substr(len) : str;
 
-        if($.isArray(val)){
-            let check = false;
-            $.loop(val, function(v){
-                if(str.indexOf(v) !== -1){
-                    check = true;
+        if ($.isArray(val)) {
+            let found = false;
+            $.loop(val, function (v) {
+                if (str.indexOf(v) !== -1) {
+                    found = true;
                     return true;
                 }
             });
-            return check;
-        }else{
-            return str.indexOf(val) !== -1;
+            return found;
         }
+        return str.indexOf(val) !== -1;
     }
 
-    $.round = function(number, decimalPlaces = 0) {
+    /**
+     * 按指定小数位数四舍五入
+     * @param {Number} number 待处理数字
+     * @param {Number} [decimalPlaces=0] 保留的小数位数
+     * @returns {Number} 四舍五入后的数字
+     */
+    $.round = function (number, decimalPlaces = 0) {
         const multiplier = 10 ** decimalPlaces;
         return Math.round(number * multiplier) / multiplier;
     }
 
+    /**
+     * 获取值转为字符串后的长度
+     * @param {*} value 待计算的值
+     * @returns {Number} 字符串长度
+     */
     $.strlen = function (value) {
         return value.toString().length;
     }
 
-    $.copy = function(text, showTip){
+    /**
+     * 通过临时 textarea 将文本复制到剪贴板
+     * @param {String} text 要复制的文本
+     * @param {Boolean} [showTip] 为真时显示复制成功提示
+     */
+    $.copy = function (text, showTip) {
         const textarea = $(document.createElement('textarea'));
+        let copied = false;
         $('body').append(textarea);
-        textarea.val(text);
-        textarea[0].select();
-        textarea.css({position: 'absolute'});
-        document.execCommand("Copy");
-        textarea.remove();
-        showTip && $.toast('复制成功', 'success', '', 1);
+        try {
+            textarea.val(text);
+            textarea[0].select();
+            textarea.css({position: 'absolute'});
+            copied = document.execCommand('Copy');
+        } finally {
+            textarea.remove();
+        }
+        showTip && copied && $.toast('复制成功', 'success', '', 1);
     }
 
+    /**
+     * 绑定 focus 回调；未传回调时让集合首个元素获得焦点
+     * @param {Function} [fun] focus 事件处理函数
+     * @returns {$} 当前集合
+     */
     K.focus = function (fun) {
         if (fun) {
             this.on('focus', fun);
@@ -3205,41 +3659,35 @@ function $_KSA_$(document, undefined, K) {
     }
 
     /**
-     * 提取一个循环列表中指定字段 值集合
+     * 提取循环列表中指定字段的 truthy 值，并以“字段值 => 字段值”去重
      * 用法：
      *      const [uids, goodsIDs] = loopFieldValue(list, ['uid','goodsID']);
+     *      const uids = loopFieldValue(list, 'uid');
      *
-     * @param {Array|Object} data 循环列表数据
+     * @param {Array|Object} data 循环列表数据，普通对象按其值遍历
      * @param {Array|String} keys 需要提取的字段 key 或 [key1,key2]
-     * @return {Object} 根据keys参数 顺序返回
+     * @return {Array<Object>|Object} keys 为数组时，按 key 顺序返回映射对象数组，每项可直接按位置解构；keys 为字符串时返回单个映射对象
      */
-    $.loopFieldValue = function (data=[], keys=[]){
-        const dt = {};
-        if(Array.isArray(data)){
-            data.forEach(value => {
-                if(Array.isArray(keys)){
-                    keys.forEach((v, k) => {
-                        if(value[v]){
-                            dt[k][value[v]] = value[v];
-                        }
-                    });
-                }else if(value[keys]){
-                    dt[value[keys]] = value[keys];
-                }
-            });
-        }else if(typeof data === 'object'){
-            Object.values(data).forEach(value => {
-                if(Array.isArray(keys)){
-                    keys.forEach((v, k) => {
-                        if(value[v]){
-                            dt[k][value[v]] = value[v];
-                        }
-                    });
-                }else if(value[keys]){
-                    dt[value[keys]] = value[keys];
-                }
-            });
-        }
+    $.loopFieldValue = function (data = [], keys = []) {
+        const isKeysArr = Array.isArray(keys);
+        // 多键时先按 key 顺序初始化，避免收集时访问未定义的映射对象
+        const dt = isKeysArr ? keys.map(() => ({})) : {};
+        const list = Array.isArray(data) ? data : (typeof data === 'object' ? Object.values(data) : []);
+        const collect = function (value) {
+            if (isKeysArr) {
+                keys.forEach((key, index) => {
+                    const fieldValue = value[key];
+                    // 仅收集 truthy 字段值，相同字段值只保留一个键
+                    if (fieldValue) {
+                        dt[index][fieldValue] = fieldValue;
+                    }
+                });
+            } else if (value[keys]) {
+                dt[value[keys]] = value[keys];
+            }
+        };
+        // 数组与普通对象的数据都通过同一收集逻辑处理
+        list.forEach(collect);
         return dt;
     }
 
@@ -3248,26 +3696,19 @@ function $_KSA_$(document, undefined, K) {
      * 用法：
      *      const uids = ArrayFieldValue(list, 'uid', 'name');
      *
-     * @param {Array|Object} data 循环列表数据
-     * @param {String} key key对应的字段名
-     * @param {String} valueKey value对应的字段名
-     * @return {Array} 根据key参数 顺序返回
+     * @param {Array|Object} data 循环列表数据，普通对象按其值遍历
+     * @param {String} key 作为结果键名的字段
+     * @param {String} valueKey 作为结果值的字段
+     * @return {Object} 以 key 字段值为键、valueKey 字段值为值的映射
      */
-    $.ArrayFieldValue = function (data=[], key='', valueKey=''){
+    $.ArrayFieldValue = function (data = [], key = '', valueKey = '') {
         const dt = {};
-        if(Array.isArray(data)){
-            data.forEach(value => {
-                if(value[key] && value[valueKey]){
-                    dt[value[key]] = value[valueKey];
-                }
-            });
-        }else if(typeof data === 'object'){
-            Object.values(data).forEach(value => {
-                if(value[key] && value[valueKey]){
-                    dt[value[key]] = value[valueKey];
-                }
-            });
-        }
+        const list = Array.isArray(data) ? data : (typeof data === 'object' ? Object.values(data) : []);
+        list.forEach(value => {
+            if (value[key] && value[valueKey]) {
+                dt[value[key]] = value[valueKey];
+            }
+        });
         return dt;
     }
 
@@ -3285,6 +3726,7 @@ function $_KSA_$(document, undefined, K) {
         return fun && $.isArray(param) ? fun.apply(this, param) : fun.call(this, param);
     }
 
+    // 批量生成常用事件方法：传回调时绑定事件，不传参数时触发对应事件
     $.loop(('input blur focusin focusout resize scroll click dblclick mousedown mouseup mousemove mouseover mouseout mouseenter mouseleave change keydown keypress keyup contextmenu touchstart touchmove touchend').split(' '), function (name) {
         K[name] = function (func, fn) {
             return arguments.length > 0 ? this.on(name, null, func, fn) : this.trigger(name);
@@ -3298,16 +3740,33 @@ function $_KSA_$(document, undefined, K) {
         DocumentReadyFunction = [];
         $(document).off('DOMContentLoaded.ksa');
     });
+    /** 将来源对象的可枚举键合并到目标对象，等同 $.arrayMerge */
     $.extend = $.arrayMerge;
+    /**
+     * 读取首个元素包含 padding 和 border 的宽度，是 width(true) 的快捷方法
+     * @returns {Number|undefined} 宽度值
+     */
     K.innerWidth = function () {
         return this.width(true);
     }
+    /**
+     * 读取首个元素包含 padding 和 border 的高度，是 height(true) 的快捷方法
+     * @returns {Number|undefined} 高度值
+     */
     K.innerHeight = function () {
         return this.height(true);
     }
+    /**
+     * 读取首个元素包含 padding、border 和 margin 的宽度
+     * @returns {Number|undefined} 宽度值
+     */
     K.outerWidth = function () {
         return this.width(true, true);
     }
+    /**
+     * 读取首个元素包含 padding、border 和 margin 的高度
+     * @returns {Number|undefined} 高度值
+     */
     K.outerHeight = function () {
         return this.height(true, true);
     }
@@ -3315,10 +3774,17 @@ function $_KSA_$(document, undefined, K) {
     //插件钩子 $.plugin.xxx = xxx;
     $.plugin = $.prototype;
 
+    // 当前 ksa.js 的 script 节点：优先 currentScript，普通脚本执行期间也可回退到最后一个 script
     const requireScript = document.currentScript ? document.currentScript : document.scripts[document.scripts.length - 1];
+    // 以 ksa.js 所在目录作为扩展资源基准路径，保证 module 属性加载不依赖当前页面 URL
     const requireDir = requireScript.src.substr(0, requireScript.src.lastIndexOf('/') + 1);
 
     $.requireDir = requireDir;
+    /**
+     * 从当前脚本所在目录的 module/ 下同步加载 JavaScript 或异步插入 CSS
+     * @param {String|Array<String>} [srcs] 模块名或相对路径，多个可用空格分隔；省略时读取当前脚本的 module 属性
+     * @param {Boolean} [refresh] 为 true 时给模块地址追加时间戳以避免缓存
+     */
     $.require = function (srcs, refresh) {
         if (!arguments.length) {
             srcs = $.explode(' ', requireScript.getAttribute('module'), '');
@@ -3328,17 +3794,17 @@ function $_KSA_$(document, undefined, K) {
             srcs = $.explode(' ', srcs, '');
         }
         $.loop(srcs, function (value) {
-            if(!value){
+            if (!value) {
                 return;
             }
-            let ext = value.substr(value.lastIndexOf('.'));
-            ext = ext ? ext.toLowerCase() : ext;
+            const path = value.split(/[?#]/)[0];
+            const ext = (path.match(/\.[^./]+$/) || [''])[0].toLowerCase();
             const isCSS = ext === '.css';
-            value = 'module/' + value + (ext ? '' : '.js');
+            value = 'module/' + (ext ? value : value.replace(/([^?#]*)(.*)$/, '$1.js$2'));
 
             const file = document.createElement(isCSS ? 'link' : 'script');
-            if(refresh){
-                value += '?'+(new Date().getTime())
+            if (refresh) {
+                value += '?' + (new Date().getTime())
             }
             if (isCSS) {
                 file.href = requireDir + value;
@@ -3347,11 +3813,11 @@ function $_KSA_$(document, undefined, K) {
                 $(requireScript).after(file);
             } else {
                 $.ajax({
-                    url : requireDir + value,
-                    type : 'GET',
-                    async:false,
-                    dataType : 'html',
-                    success : function(res){
+                    url: requireDir + value,
+                    type: 'GET',
+                    async: false,
+                    dataType: 'html',
+                    success: function (res) {
                         file.text = res;
                         file.type = 'text/javascript';
 
@@ -3368,8 +3834,8 @@ function $_KSA_$(document, undefined, K) {
 }
 
 const KSA = $_KSA_$(document);
+KSA.debug = debug;
+KSA.debugTime = debugTime;
 
 window.KSA = window.$ = KSA;
-
-export default KSA;
-export {debug, debugTime};
+globalThis.KSA = globalThis.$ = KSA;
