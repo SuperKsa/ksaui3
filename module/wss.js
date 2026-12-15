@@ -43,12 +43,12 @@ class WSSClient {
      */
     connect(callFunc) {
         this.closed = false;
-        this._reconnectClear()._websocketClose()._stopHeartbeat();
+        this._reconnectClear()._websocketClose(true)._stopHeartbeat();
         this._state = 'connecting';
         const socket = this.websocket = new WebSocket(this.url);
 
         socket.onopen = () => {
-            if (socket !== this.websocket) return; // 旧连接事件，忽略
+            if (socket !== this.websocket || socket._ksaStale) return; // 旧连接事件，忽略
             console.log('WebSocket 连接已建立');
             this.connectEd = true;
             this._state = 'open';
@@ -61,7 +61,7 @@ class WSSClient {
         };
 
         socket.onclose = (e) => {
-            if (socket !== this.websocket) return; // 旧连接事件，忽略
+            if (socket !== this.websocket || socket._ksaStale) return; // 旧连接事件，忽略
             const closeCode = e.code;
             const closeReason = e.reason;
             console.warn(`WebSocket 连接已关闭 关闭代码：${closeCode}，关闭原因：${closeReason}`);
@@ -75,7 +75,7 @@ class WSSClient {
         };
 
         socket.onmessage = (event) => {
-            if (socket !== this.websocket) return; // 旧连接事件，忽略
+            if (socket !== this.websocket || socket._ksaStale) return; // 旧连接事件，忽略
             if (event.data === this._heartMark_pong) {
                 // 收到心跳应答
                 this.connectEd = true;
@@ -130,10 +130,16 @@ class WSSClient {
      * @returns {WSSClient}
      * @private
      */
-    _websocketClose() {
+    _websocketClose(stale) {
         if (this.websocket) {
+            const socket = this.websocket;
+            // 替换连接时标记旧实例，兼容 close() 内同步派发 onclose 的实现；
+            // 主动 close() 不加标记，仍需向业务发送 onClose 通知。
+            if (stale) {
+                socket._ksaStale = true;
+            }
             try {
-                this.websocket.close();
+                socket.close();
                 this.connectEd = false;
             } catch { /* 旧连接已关闭 */
             }
