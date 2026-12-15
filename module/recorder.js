@@ -11,8 +11,8 @@ function Recorder(stream, config) {
     const audioData = {
         size: 0, //录音文件长度
         buffer: [], //录音缓存
-        inputSampleRate: context.sampleRate, //输入采样率
-        inputSampleBits: 16, //输入采样数位 8, 16
+        inputSampleRate: context.sampleRate, //输入设备采样率，compress 据此计算降采样步长
+        inputSampleBits: 16, //采集缓冲始终按 Float32 处理，输出位深由 outputSampleBits 决定
         outputSampleRate: config.sampleRate, //输出采样率
         outputSampleBits: config.sampleBits, //输出采样数位 8, 16
         input(data) {
@@ -28,22 +28,22 @@ function Recorder(stream, config) {
                 data.set(this.buffer[i], offset);
                 offset += this.buffer[i].length;
             }
-            //压缩
-            const compression = parseInt(this.inputSampleRate / this.outputSampleRate);
-            const length = data.length / compression;
+            // 按输入/输出采样率比例 nearest-neighbor 抽稀。
+            // 长度必须取整；不能用 parseInt(比例)，否则 4096/3 这类块会得到非整数长度或比例 0。
+            const rateRatio = this.inputSampleRate / this.outputSampleRate;
+            const length = Math.max(0, Math.floor(data.length / rateRatio));
             const result = new Float32Array(length);
-            let index = 0,
-                j = 0;
-            while (index < length) {
-                result[index] = data[j];
-                j += compression;
-                index++;
+            for (let i = 0; i < length; i++) {
+                const sourceIndex = Math.min(data.length - 1, Math.floor(i * rateRatio));
+                result[i] = data[sourceIndex];
             }
             return result;
         },
         encodeWAV() {
-            const sampleRate = Math.min(this.inputSampleRate, this.outputSampleRate);
-            const sampleBits = Math.min(this.inputSampleBits, this.outputSampleBits);
+            // compress 已按 input/output 采样率抽稀，WAV 头必须声明输出采样率。
+            // 输出位深只允许 8/16，不能再与固定为 16 的采集位深取 min 后改变用户选择。
+            const sampleRate = this.outputSampleRate;
+            const sampleBits = this.outputSampleBits === 8 ? 8 : 16;
             const bytes = this.compress();
             const dataLength = bytes.length * (sampleBits / 8);
             const buffer = new ArrayBuffer(44 + dataLength);
@@ -105,8 +105,9 @@ function Recorder(stream, config) {
             if (sampleBits === 8) {
                 for (let i = 0; i < bytes.length; i++, offset++) {
                     const s = Math.max(-1, Math.min(1, bytes[i]));
-                    const val = s < 0 ? s * 0x8000 : s * 0x7FFF;
-                    data.setInt8(offset, val, true);
+                    // 8 位 PCM 是无符号数据：-1 -> 0，0 -> 128，1 -> 255。
+                    const val = Math.round((s + 1) * 127.5);
+                    data.setUint8(offset, Math.max(0, Math.min(255, val)));
                 }
             } else {
                 for (let i = 0; i < bytes.length; i++, offset += 2) {
@@ -127,9 +128,10 @@ function Recorder(stream, config) {
         recorder.connect(context.destination);
     };
 
-    //停止
+    //停止并断开采集与处理节点，避免停止后仍持有麦克风输入。
     this.stop = () => {
         recorder.disconnect();
+        audioInput.disconnect();
     };
 
     //获取音频文件
