@@ -143,7 +143,14 @@ $.playerClass = class {
      * @param key 音频标识
      */
     stop(key) {
-        this.Playing[key] && this.Playing[key].stop();
+        const player = this.Playing[key];
+        if (!player) {
+            return;
+        }
+        // stop 后实例不可恢复；删除映射，下一次 play 必须创建新的音源。
+        // onended 可能同步回调并再次删除，重复调用也必须安全。
+        delete this.Playing[key];
+        player.stop();
     }
 }
 $.player = null;
