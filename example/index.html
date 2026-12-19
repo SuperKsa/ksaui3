@@ -68,6 +68,91 @@
 </div>
 <div id="demo-body">
     <div class="ks-mb-sub ks-p" style="width: 100%;">
+        <ks-card class="demo-box-item demo-id-form" label="表单元素">
+            <ks-card-title>
+                <div class="ks-fl">表单综合应用</div>
+                <div class="ks-fr">
+                    <ks-input-group>
+                        <ks-btn color="blue" onclick="Demo_changeSize_toDom(this, '.demoid-form-box', '')" size="mini">默认</ks-btn>
+                        <ks-btn onclick="Demo_changeSize_toDom(this, '.demoid-form-box', 'small')" size="mini">紧凑</ks-btn>
+                    </ks-input-group>
+                </div>
+            </ks-card-title>
+            <ks-form class="demoid-form-box">
+                <ks-form-item label="文字输入"><input clear placeholder="请输入" type="ks-text"></ks-form-item>
+                <ks-form-item label="禁用输入"><input disabled placeholder="请输入" type="ks-text"></ks-form-item>
+                <ks-form-item label="数字输入"><input placeholder="请输入数字" type="ks-number"></ks-form-item>
+                <ks-form-item label="日期时间"><input placeholder="请输入日期" type="ks-date"></ks-form-item>
+                <ks-form-item label="密码输入"><input placeholder="请输入密码" type="ks-password"></ks-form-item>
+                <ks-form-item label="多行输入"><textarea maxlength="100" placeholder="请输入" type="ks-textarea"></textarea></ks-form-item>
+                <ks-form-item label="单选文件"><input api="/test" maxlength="40" text="选择文件" type="ks-file"></ks-form-item>
+                <ks-form-item label="多选文件"><input api="/test" ext="xls word ppt" maxlength="40" text="选择文件" type="ks-file"></ks-form-item>
+                <ks-form-item label="图片上传"><input api="/test" text="选择图片" type="ks-pic"></ks-form-item>
+                <ks-form-item label="颜色选择"><input text="选择颜色" type="ks-color" value="#3983F7"></ks-form-item>
+
+                <ks-form-item label="单选按钮">
+                    <input type="ks-switch">
+                    <input checked text="是|否" type="ks-switch">
+                    <input text="启用" type="ks-switch">
+                    <input disabled text="禁用状态" type="ks-switch">
+                </ks-form-item>
+                <ks-form-item label="多选按钮">
+                    <select type="ks-select">
+                        <option value="0">看书</option>
+                        <option value="1">游泳</option>
+                    </select>
+                    <select disabled type="ks-select">
+                        <option value="0">禁用的选项</option>
+                    </select>
+                </ks-form-item>
+                <ks-form-item label="单选按钮">
+                    <input name="sex" text="男" type="ks-radio">
+                    <input name="sex" text="女" type="ks-radio">
+                    <input disabled name="sex" text="禁用的选项" type="ks-radio">
+                </ks-form-item>
+                <ks-form-item label="多选按钮">
+                    <input text="互联网" type="ks-checkbox">
+                    <input text="教育行业" type="ks-checkbox">
+                    <input text="实体行业" type="ks-checkbox">
+                    <input disabled text="禁用的选项" type="ks-checkbox">
+                    <input text="全选" type="ks-checkbox-all">
+                </ks-form-item>
+                <ks-form-item label="输入框组">
+                    <div class="ks-mb-sub">
+                        <ks-input-group>
+                            <i>快速搜索</i>
+                            <input placeholder="请输入..." type="ks-text" value="">
+                            <ks-btn icon="search">搜索</ks-btn>
+                        </ks-input-group>
+                        <ks-input-group>
+                            <i>最终售价</i>
+                            <input placeholder="请输入..." type="ks-text" value="">
+                            <i>人民币</i>
+                        </ks-input-group>
+                        <ks-input-group>
+                            <select type="ks-select">
+                                <option value="0">用户</option>
+                                <option value="1">新闻</option>
+                            </select>
+                            <input placeholder="请输入..." type="ks-text" value="">
+                            <input text="回收站" type="ks-checkbox">
+                            <input checked text="是|否" type="ks-switch">
+                            <input name="sex" text="男" type="ks-radio">
+                            <input name="sex" text="女" type="ks-radio">
+                            <ks-btn>搜索</ks-btn>
+                        </ks-input-group>
+                    </div>
+                </ks-form-item>
+
+                <ks-form-item label=" ">
+                    <ks-btn color="blue" submit>提交</ks-btn>
+                    <ks-btn disabled loading>请稍后</ks-btn>
+                    <ks-btn reset>重置</ks-btn>
+                </ks-form-item>
+
+            </ks-form>
+        </ks-card>
+        
         <ks-card class="demo-box-item demo-id-toast" label="快速提示 $.toast">
             <div class="ks-mb-sub">
                 <script type="text/html" class="code">
@@ -669,90 +754,7 @@
                 </div>
             </div>
         </ks-card>
-        <ks-card class="demo-box-item demo-id-form" label="表单元素">
-            <ks-card-title>
-                <div class="ks-fl">表单综合应用</div>
-                <div class="ks-fr">
-                    <ks-input-group>
-                        <ks-btn color="blue" onclick="Demo_changeSize_toDom(this, '.demoid-form-box', '')" size="mini">默认</ks-btn>
-                        <ks-btn onclick="Demo_changeSize_toDom(this, '.demoid-form-box', 'small')" size="mini">紧凑</ks-btn>
-                    </ks-input-group>
-                </div>
-            </ks-card-title>
-            <ks-form class="demoid-form-box">
-                <ks-form-item label="文字输入"><input clear placeholder="请输入" type="ks-text"></ks-form-item>
-                <ks-form-item label="禁用输入"><input disabled placeholder="请输入" type="ks-text"></ks-form-item>
-                <ks-form-item label="数字输入"><input placeholder="请输入数字" type="ks-number"></ks-form-item>
-                <ks-form-item label="日期时间"><input placeholder="请输入日期" type="ks-date"></ks-form-item>
-                <ks-form-item label="密码输入"><input placeholder="请输入密码" type="ks-password"></ks-form-item>
-                <ks-form-item label="多行输入"><textarea maxlength="100" placeholder="请输入" type="ks-textarea"></textarea></ks-form-item>
-                <ks-form-item label="单选文件"><input api="/test" maxlength="40" text="选择文件" type="ks-file"></ks-form-item>
-                <ks-form-item label="多选文件"><input api="/test" ext="xls word ppt" maxlength="40" text="选择文件" type="ks-file"></ks-form-item>
-                <ks-form-item label="图片上传"><input api="/test" text="选择图片" type="ks-pic"></ks-form-item>
-                <ks-form-item label="颜色选择"><input text="选择颜色" type="ks-color" value="#3983F7"></ks-form-item>
 
-                <ks-form-item label="单选按钮">
-                    <input type="ks-switch">
-                    <input checked text="是|否" type="ks-switch">
-                    <input text="启用" type="ks-switch">
-                    <input disabled text="禁用状态" type="ks-switch">
-                </ks-form-item>
-                <ks-form-item label="多选按钮">
-                    <select type="ks-select">
-                        <option value="0">看书</option>
-                        <option value="1">游泳</option>
-                    </select>
-                    <select disabled type="ks-select">
-                        <option value="0">禁用的选项</option>
-                    </select>
-                </ks-form-item>
-                <ks-form-item label="单选按钮">
-                    <input name="sex" text="男" type="ks-radio">
-                    <input name="sex" text="女" type="ks-radio">
-                    <input disabled name="sex" text="禁用的选项" type="ks-radio">
-                </ks-form-item>
-                <ks-form-item label="多选按钮">
-                    <input text="互联网" type="ks-checkbox">
-                    <input text="教育行业" type="ks-checkbox">
-                    <input text="实体行业" type="ks-checkbox">
-                    <input disabled text="禁用的选项" type="ks-checkbox">
-                    <input text="全选" type="ks-checkbox-all">
-                </ks-form-item>
-                <ks-form-item label="输入框组">
-                    <div class="ks-mb-sub">
-                        <ks-input-group>
-                            <i>快速搜索</i>
-                            <input placeholder="请输入..." type="ks-text" value="">
-                            <ks-btn icon="search">搜索</ks-btn>
-                        </ks-input-group>
-                        <ks-input-group>
-                            <i>最终售价</i>
-                            <input placeholder="请输入..." type="ks-text" value="">
-                            <i>人民币</i>
-                        </ks-input-group>
-                        <ks-input-group>
-                            <select type="ks-select">
-                                <option value="0">用户</option>
-                                <option value="1">新闻</option>
-                            </select>
-                            <input placeholder="请输入..." type="ks-text" value="">
-                            <input text="回收站" type="ks-checkbox">
-                            <input checked text="是|否" type="ks-switch">
-                            <input name="sex" text="男" type="ks-radio">
-                            <input name="sex" text="女" type="ks-radio">
-                            <ks-btn>搜索</ks-btn>
-                        </ks-input-group>
-                    </div>
-                </ks-form-item>
-
-                <ks-form-item label=" ">
-                    <ks-btn color="blue" submit>提交</ks-btn>
-                    <ks-btn disabled loading>请稍后</ks-btn>
-                    <ks-btn reset>重置</ks-btn>
-                </ks-form-item>
-
-            </ks-form>
-        </ks-card>
         <ks-card class="demo-box-item demo-id-alert" label="警示元素">
             <div class="ks-mb-sub">
                 <div>

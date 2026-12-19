@@ -173,11 +173,12 @@ ks-content {
   /*表单 被禁用 背景色*/
   --input-disabled-border: #dfdfdf;
   /*表单 被禁用 边框色*/
+  --input-pic-size: 60px;
   /*== 按钮 ==*/
   --btn-color: rgba(0, 0, 0, 0.6);
   /*按钮 文字颜色*/
-  --btn-background: rgba(255, 255, 255, 0.9);
-  /*按钮 背景*/
+  --btn-background: #e1eaf2;
+  /*按钮 默认背景*/
   --btn-border: rgba(0, 0, 0, 0.1);
   /*按钮 边框*/
   --btn-icon-size: 16px;
@@ -210,6 +211,9 @@ ks-content {
   --radius-small: 3px;
   --radius-medium: 4px;
   --layer-shadow: rgba(0, 0, 0, 0.28) 0 0 10px;
+  --layer-radius: 8px;
+  --layer-padding-x: 15px;
+  --layer-padding-y: 10px;
   --btn-shadow: 0 3px 5px rgba(0, 0, 0, 0.07);
   --color-checker-size: 10px;
 }
@@ -464,11 +468,6 @@ ks-navaction > :not(ks-btn):last-child:after {
 .ks-layer[active] + .ks-layer-cover {
   opacity: 1;
 }
-.ks-layer[active] + .ks-layer-cover._warning {
-  opacity: 0;
-  background: rgba(255, 137, 80, 0.6);
-  animation: ks-anim-fadeout 0.77s linear infinite;
-}
 .ks-layer-title {
   padding: 10px 24px;
   color: rgba(0, 0, 0, 0.8);
@@ -639,40 +638,37 @@ ks-navaction > :not(ks-btn):last-child:after {
   padding: 0 0.4rem 0.2rem;
 }
 .ks-Dialog-systemMsg {
-  background: rgba(255, 255, 255, 0.3);
+  background: none;
   backdrop-filter: blur(15px);
   box-shadow: rgba(0, 0, 0, 0.6) 0 0 60px;
-  border-radius: 8px;
+  border-radius: var(--layer-radius);
 }
 .ks-Dialog-systemMsg ._sys_title {
-  font-size: var(--font-size-28);
+  font-size: var(--font-size-14);
   font-weight: 400;
   color: #a9ff08;
 }
 .ks-Dialog-systemMsg ._sys_message {
   color: #fff;
-  text-shadow: #000 0 0 1px;
-  margin-top: 15px;
-  font-size: var(--font-size-18);
+  text-shadow: #000 0 0 2px;
+  margin-top: calc(var(--layer-padding-y) / 2);
+  font-size: var(--font-size-12);
 }
 .ks-Dialog-systemMsg .ks-layer-content {
-  padding: 25px 20px 20px 85px;
+  padding: calc(var(--layer-padding-y) * 2) var(--layer-padding-x) var(--layer-padding-x) calc(var(--layer-padding-x) * 2 + var(--font-size-20));
   width: auto;
   position: relative;
   min-width: 260px;
 }
 .ks-Dialog-systemMsg .ks-layer-bottom {
   border-top: 0;
-  padding: 0 30px 30px;
+  padding: 0 var(--layer-padding-x) var(--layer-padding-y);
 }
 .ks-Dialog-systemMsg .ks-layer-content::before {
-  font-size: var(--font-size-50);
+  font-size: var(--font-size-20);
   position: absolute;
-  left: 20px;
-  top: 15px;
-}
-.ks-Dialog-systemMsg.ks-Dialog_info {
-  border-top: #00e5e7 5px solid;
+  left: var(--layer-padding-x);
+  top: calc(var(--layer-padding-y) * 2);
 }
 .ks-Dialog-systemMsg.ks-Dialog_info ._sys_title {
   color: #fff;
@@ -682,16 +678,10 @@ ks-navaction > :not(ks-btn):last-child:after {
   content: '\EE59';
   color: #00e5e7;
 }
-.ks-Dialog-systemMsg.ks-Dialog_success {
-  border-top: #00e747 5px solid;
-}
 .ks-Dialog-systemMsg.ks-Dialog_success .ks-layer-content::before {
   font-family: remixicon;
   content: '\eb80';
   color: #00e747;
-}
-.ks-Dialog-systemMsg.ks-Dialog_error {
-  border-top: #ffe200 5px solid;
 }
 .ks-Dialog-systemMsg.ks-Dialog_error ._sys_title {
   color: #ffd708;
@@ -702,7 +692,6 @@ ks-navaction > :not(ks-btn):last-child:after {
   color: #ffe200;
 }
 .ks-Dialog-systemMsg.ks-Dialog_warning {
-  border-top: #f53e1e 8px solid;
   background: rgba(255, 255, 255, 0.9);
 }
 .ks-Dialog-systemMsg.ks-Dialog_warning ._sys_title {
@@ -2375,7 +2364,6 @@ ks-btn {
   letter-spacing: 1px;
   transition: 0.2s;
   border-radius: var(--radius-medium);
-  border: var(--btn-border) 1px solid;
   font-style: normal;
   overflow: hidden;
   /* 按钮尺寸控制 */
@@ -3784,8 +3772,8 @@ ks-area:not([disabled])[active] {
 }
 ks-pic {
   display: inline-block;
-  width: 100px;
-  height: 100px;
+  width: var(--input-pic-size);
+  height: var(--input-pic-size);
   border-radius: 5px;
   overflow: hidden;
   background: var(--input-background);
@@ -3829,13 +3817,18 @@ ks-pic > label {
   text-align: center;
   font-size: var(--font-size-56);
   color: var(--input-text);
+  --icon-size: var(--font-size-26);
 }
 ks-pic > label[icon]:before {
   position: absolute;
   left: 50%;
   top: 50%;
-  margin: -23px 0 0 -23px;
-  font-size: var(--font-size-46);
+  margin: calc(0px - var(--icon-size) / 2) 0 0 calc(0px - var(--icon-size) / 2);
+  font-size: var(--icon-size);
+  width: var(--icon-size);
+  height: var(--icon-size);
+  line-height: var(--icon-size);
+  color: var(--input-border);
 }
 ks-pic > label > input[type=file] {
   display: none;
