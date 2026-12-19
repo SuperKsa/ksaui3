@@ -1,0 +1,128 @@
+//============== 表格框(table.js必须) ==============
+.ks-table {
+  width: 100%;
+  background: var(--background-light);
+  display: table;
+  empty-cells: show;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: var(--font-size-table);
+  line-height: 1.5715;
+  position: relative;
+  z-index: 1;
+
+  th {
+    font-weight: 400;
+    color: var(--text-color-gray);
+  }
+
+  th, td {
+    padding: 14px;
+    min-width: 51px;
+    overflow-wrap: break-word;
+    border-bottom: var(--bordercolor) 1px solid
+  }
+  &[size="small"] {
+    th, td {
+      padding: 8px;
+    }
+  }
+
+  &[size="mini"] {
+    th, td {
+      padding: 4px;
+    }
+  }
+
+  //模式 左标题右内容
+  tr > th:only-of-type {
+    width: 100px;
+  }
+
+  tr > th:only-of-type ~ td:only-of-type {
+    width: auto;
+  }
+
+  //鼠标经过加背景色
+  &[hover] tbody tr:hover {
+    background: var(--background-gray);
+  }
+
+  //thead增加背景色
+  &[data-style*='hover'] tr:hover {
+    background: var(--background-gray);
+    color: var(--text-color-dark);
+  }
+
+  //属性存在 striped = 隔行换色
+  &[striped] tbody > tr:nth-of-type(even) {
+    background: #fcfcfc
+  }
+
+  //line线条属性
+  &[border] td, &[border] th {
+    border: #f0f0f0 1px solid
+  }
+
+  //最后一行去掉底部边框
+  &:not([border]) > *:last-child tr:last-child th, &:not([border]) > *:last-child tr:last-child td {
+    border-bottom: 0
+  }
+
+  //行被选中
+  tbody tr.ks-table-tr-checked {
+    background: #e6f7ff !important;
+  }
+
+  tbody tr.ks-table-tr-checked td, tbody tr.ks-table-tr-checked {
+    border-color: #d8e9f1
+  }
+
+  //table后跟随的分页
+  & ~ page {
+    margin-top: 20px
+  }
+
+  &[small] th,
+  &[small] td {
+    padding: 5px;
+  }
+}
+
+.ks-table-toolbar {
+  margin-bottom: 10px;
+  width: 100%;
+  height: auto;
+  overflow: hidden
+}
+
+//自适应处理 table可能过长 或 屏幕过窄
+.ks-table-auto {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.ks-table-header > table,
+.ks-table-body > table {
+  table-layout: fixed;
+}
+
+.ks-table-header {
+  overflow: hidden;
+}
+
+.ks-table-body {
+  margin-top: -1px;
+}
+
+.ks-table-header tr > th:last-of-type {
+  border-right: 0
+}
+
+.ks-table-header .ks-td-scroll {
+  padding: 0;
+  border-left: 0;
+}
+
+//页头占位滚动条
+

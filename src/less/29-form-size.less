@@ -1,0 +1,79 @@
+//============== 输入框组 ==============
+.ks-loading::before, ks-btn[loading]:before {
+  content: '\eec4';
+  font-family: @iconfont;
+  text-align: center;
+  display: inline-block;
+  font-size: var(--btn-icon-size);
+  width: var(--btn-icon-size);
+  height: var(--btn-icon-size);
+  line-height: var(--btn-icon-size);
+  animation: spin 1s linear infinite;
+  vertical-align: middle; margin-top:-2px;
+}
+ks-btn[loading][size="small"]:before{
+  font-size: var(--btn-icon-size-small);
+  width: var(--btn-icon-size-small);
+  height: var(--btn-icon-size-small);
+  line-height: var(--btn-icon-size-small);
+}
+ks-btn[loading][size="mini"]:before{
+  font-size: var(--btn-icon-size-mini);
+  width: var(--btn-icon-size-mini);
+  height: var(--btn-icon-size-mini);
+  line-height: var(--btn-icon-size-mini);
+}
+//============== 表单小尺寸 ==============
+
+.ks-input-arrow {
+  &[size=small] {
+    > input {
+      padding-left: 6px;
+      padding-right: 16px
+    }
+
+    > [data-digit] {
+      width: 16px;
+      line-height: 1
+    }
+  }
+
+  &[size=mini] {
+    > input {
+      padding-left: 6px;
+      padding-right: 16px
+    }
+
+    > [data-digit] {
+      width: 16px;
+      line-height: 1
+    }
+  }
+}
+
+.ks-input-arrow[size=mini] > input {
+  padding-left: 6px;
+  padding-right: 16px
+}
+
+.ks-input-arrow[size=mini] > [data-digit] {
+  width: 16px;
+  line-height: 1
+}
+
+//手机浏览器中日期组件禁止输入(禁止手机弹出输入法)
+html[device=mobile] .ks-input[type='date'] {
+  position: relative;
+}
+
+html[device=mobile] .ks-input[type='date'] > i.ks-input-cover {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  background: #fff;
+  opacity: 0;
+  z-index: 10;
+}
+

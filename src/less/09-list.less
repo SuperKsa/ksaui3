@@ -1,0 +1,348 @@
+//============== 列表样式 ==============
+
+//普通列表
+ks-list {
+  width: 100%;
+  height: auto;
+  overflow: hidden;
+
+  > * {
+    display: block;
+    padding: .71428em 0;
+    position: relative;
+    height: auto;
+    overflow: hidden;
+    list-style: none;
+  }
+
+  > *:after {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 1px;
+    content: '';
+    background-color: var(--bordercolor);
+  }
+
+  > *:not(.ks-fl):last-of-type:after {
+    display: none;
+  }
+
+  > * > small {
+    float: right;
+    color: #898989;
+  }
+}
+
+//折叠面板
+ks-collapse {
+  > div {
+    > ks-collapse-title {
+      height: auto;
+      cursor: pointer;
+      outline: none;
+      width: 100%;
+      overflow: hidden;
+      &:before {
+        display: inline-block;
+        font-size: 1em;
+        line-height: 1.2em;
+        transition: var(--default-transition);
+      }
+      &:not([icon])::before {
+        content: '\ea6d';
+        font-family: @iconfont;
+      }
+      &[icon-right]:before {
+        float: right;
+      }
+    }
+
+    > ks-collapse-content {
+      display: block;
+      transition: var(--default-transition);
+      height: 0;
+      overflow: hidden;
+      opacity: 0;
+    }
+  }
+  > div[active] {
+    > ks-collapse-title:before {
+      transform: rotate(90deg);
+    }
+    ks-collapse-content {
+      opacity: 1
+    }
+  }
+}
+
+//圆点列表
+.ks-list-dot {
+  > ks-list-item {
+    padding: 0;
+    height: 30px;
+    line-height: 30px;
+  }
+
+  > ks-list-item:before {
+    content: '';
+    vertical-align: middle;
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    margin-top: -2px;
+    border-radius: 100%;
+    background: #ccc;
+    margin-right: 5px
+  }
+
+  > ks-list-item:after {
+    display: none
+  }
+}
+/*公告类*/
+ks-announcement { display: block; height: 30px; line-height: 30px; overflow: hidden; position: relative}
+ks-announcement ul {margin-top: 0}
+
+//数字列表
+.ks-list-number {
+  counter-reset: kslistnumber;
+
+  > ks-list-item {
+    padding: 0;
+    height: 30px;
+    line-height: 30px;
+  }
+
+  > ks-list-item:before {
+    counter-increment: kslistnumber;
+    content: counters(kslistnumber, '');
+    display: inline-block;
+    line-height: 18px;
+    padding: 0 5px;
+    margin-right: 3px;
+    border-radius: 2px;
+    background: #bdbdbd;
+    color: #fff;
+    font-size: var(--font-size-12);
+  }
+
+  > ks-list-item:nth-of-type(1):before,
+  > ks-list-item:nth-of-type(2):before,
+  > ks-list-item:nth-of-type(3):before {
+    background: #fd4c08;
+  }
+
+  > ks-list-item:after {
+    display: none
+  }
+}
+
+//带右箭头
+ks-list > ks-list-item[icon*='arrow_right'], .ks-list-arrow > ks-list-item {
+  padding-right: 2em;
+}
+
+ks-list > ks-list-item[icon*='arrow_right']:before,
+.ks-list-arrow > ks-list-item:before {
+  color: #777;
+  top: 50%;
+  font-size: 1em;
+  width: 1.2em;
+  height: 1.2em;
+  line-height: 1.2em;
+  transform: translateY(-50%);
+  text-align: center;
+  font-family: @iconfont;
+  position: absolute;
+  right: 0;
+}
+
+.ks-list-arrow > ks-list-item:before {
+  content: '\ea6e';
+}
+
+//左侧图标 设置类
+.ks-list-icon {
+  > ks-list-item {
+    padding-left: 39px;
+    line-height: 34px;
+  }
+
+  > ks-list-item > [icon]:first-of-type {
+    width: 34px;
+    height: 34px;
+    text-align: center;
+    line-height: 34px;
+    border-radius: 100%;
+    font-size: var(--font-size-24);
+    float: left;
+    margin-left: -39px;
+  }
+
+  > ks-list-item::after {
+    left: 39px;
+  }
+}
+
+//单选列表
+.ks-list-select {
+  width: 100%;
+  overflow-y: auto;
+
+  > ks-list-item {
+    cursor: pointer;
+    white-space: nowrap;
+    display: block
+  }
+
+  > ks-list-item:not(.ks-select-optgroup-title):hover {
+    opacity: .7
+  }
+
+  > ks-list-item:before {
+    font-size: var(--font-size-20);
+    width: 20px;
+    height: 20px;
+    text-align: center;
+    font-family: @iconfont;
+    color: #acacac;
+    margin: 0 5px 0 0;
+  }
+
+  > ks-list-item[selected] {
+    color: var(--highcolor);
+  }
+
+  > ks-list-item:not([icon])[selected]:before {
+    content: '\eb7b';
+  }
+
+  > ks-list-item[selected]:before {
+    float: right;
+    color: var(--highcolor)
+  }
+
+  > ks-list-item[disabled] {
+    color: #ddd;
+    cursor: not-allowed;
+    background: none
+  }
+
+  //被禁用的选项
+  //分组名
+  > ks-list-item.ks-select-optgroup-title {
+    cursor: default;
+    padding-right: 0 !important;
+  }
+
+  > ks-list-item.ks-select-optgroup-title:before {
+    display: none
+  }
+
+  > ks-list-item.ks-select-optgroup-title > strong {
+    display: block
+  }
+
+  //多选列表
+  &[multiple] > ks-list-item:not([icon]):before {
+    content: '\eb7f';
+  }
+
+  &[multiple] > ks-list-item:before {
+    float: left;
+  }
+
+  &[multiple] > ks-list-item:not([icon])[selected]:before {
+    content: '\eb85'
+  }
+}
+
+//layer层处理
+.ks-layer-select .ks-list-select > ks-list-item {
+  padding-right: .57em;
+  padding-left: .57em;
+}
+
+//混排基础元素
+.ks-media {
+  font-size: var(--fontSize);
+  width: 100%;
+  height: auto;
+  overflow: hidden;
+}
+
+.ks-media > * {
+  margin-bottom: 12px;
+  display: block;
+}
+
+//最后一个去掉下边距
+.ks-media > *:last-child {
+  margin-bottom: 0
+}
+
+.ks-media-img {
+  width: 80px;
+  height: auto;
+  overflow: hidden;
+  text-align: center;
+}
+
+.ks-media-img > img {
+  max-width: 100%;
+}
+
+.ks-tc > .ks-media-img {
+  display: inline-block;
+}
+
+//如果图片存在全圆角时，宽高必须相同
+.ks-media-img.ks-o {
+  height: 80px
+}
+
+//浮动图片样式
+.ks-media-img:not(.ks-fl):not(.ks-fr) {
+  width: 100%
+}
+
+.ks-media-img.ks-fl, .ks-media-img.ks-fr {
+  margin-bottom: 0;
+  flex: 0 0 auto
+}
+
+.ks-media-img.ks-fl {
+  margin-right: 10px;
+}
+
+.ks-media-img.ks-fr {
+  margin-left: 10px;
+}
+
+//图片右浮动时 内容区宽度的处理
+.ks-media-img.ks-fl + *, .ks-media-img.ks-fr + * {
+  overflow: hidden;
+}
+
+//标题
+.ks-media-title {
+  font-size: 1.148em;
+  font-weight: 600
+}
+
+.ks-media-title, .ks-media-title a {
+  color: var(--defcolor)
+}
+
+.ks-media-title * {
+  font-weight: normal;
+}
+
+//标题子级去掉加粗
+//内容摘要行 summary
+.ks-media-text {
+  color: var(--textcolor)
+}
+

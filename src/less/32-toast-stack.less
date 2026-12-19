@@ -1,0 +1,82 @@
+//============== 堆积 Toast ==============
+.ks-toast-stack {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  z-index: 9100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(440px, calc(100vw - 28px));
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.ks-toast-stack-slot {
+  width: auto;
+  max-width: 100%;
+  pointer-events: none;
+}
+
+.ks-toast-stack-item {
+  position: relative;
+  top: auto;
+  left: auto;
+  margin: 0;
+  max-width: 100%;
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  animation: ks-toast-stack-in .24s ease-out both;
+
+  &:focus-visible { outline: 2px solid var(--highcolor); outline-offset: 3px; }
+  &.ks-toast-clickable { cursor: pointer; }
+
+  .ks-layer-content {
+    max-width: min(420px, calc(100vw - 64px));
+    overflow-wrap: anywhere;
+  }
+
+  &.ks-toast-leave {
+    pointer-events: none;
+    animation: ks-toast-stack-out .18s ease-in both;
+  }
+
+  .ks-toast-stack-close {
+    display: block;
+    width: 30px;
+    height: 30px;
+    line-height: 30px;
+    top: 50%;
+    right: 4px;
+    margin-top: -15px;
+    border-radius: var(--radius-small);
+
+    &:hover {
+      color: var(--danger);
+      background: rgba(0, 0, 0, .05);
+    }
+  }
+
+  .ks-layer-content {
+    padding-right: 42px;
+  }
+
+  &[type='loading'] .ks-toast-stack-close {
+    display: none;
+  }
+}
+
+.ks-toast-stack-cover { z-index: 9099; }
+
+@keyframes ks-toast-stack-in {
+  from { opacity: 0; transform: translateY(-12px) scale(.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes ks-toast-stack-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(-8px) scale(.97); }
+}
+

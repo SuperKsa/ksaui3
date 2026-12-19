@@ -1,0 +1,68 @@
+//============== 图片查看器 ==============
+.ks-viewer {
+  user-select: none; background: rgba(0, 0, 0, .8); color: var(--text-color-gray);
+  .ks-layer-title { background: none; border-color: rgba(255, 255, 255, .2); color: #fff;}
+  .ks-layer-close {
+    background: #333; color: #fff;
+    &:hover { background: #af0000; color: #fff;}
+  }
+  .ks-layer-content {overflow: hidden; position: relative; padding: 10px;}
+  .ks-viewer-loading {
+    .ks-viewer-content {opacity: 0;}
+  }
+  .ks-viewer-content {
+    width: 100%; height: 100%; flex: 1; overflow: hidden; position: relative; justify-content: center; align-items: center; display: flex;
+    & > div {cursor: grab; transform: translate(0, 0) scale(1);}
+    /*对比模式下*/
+    &[comparison] .ks-viewer-comparison-img {opacity: 0;}
+  }
+  .ks-viewer-showmsg {
+    position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 99; display: flex; align-items: center; justify-content: center; color: #fff; background: #000;
+  }
+}
+/*对比元素*/
+.ks-viewer-comparison-img {position: absolute; left: 0; top: 0; z-index: 2; opacity: 0}
+.ks-viewer-comparison-dom {
+  position: absolute; left: 0; top: 0; z-index: 3; width: 50%; height: 100%; overflow: hidden;
+  img { position: absolute; left: 0; top: 0;}
+}
+
+.ks-viewer-comparison-btn {
+  width: 3px; height: 100%; background: #fff; position: absolute; left: 50%; top: 0; z-index: 4; cursor: e-resize;
+  &:after {
+    content: ''; display: block; width: 20px; height: 20px; border-radius: 100px; overflow: hidden; background: #fff; top: 50%; left: -10px; position: absolute; cursor: e-resize
+  }
+}
+
+//============== 浮动提示标 ==============
+.ks-ftip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 500;
+  background: #333;
+  color: #fff;
+  padding: 5px 10px;
+  font-size: var(--font-size-12);
+  border-radius: 3px;
+}
+
+.ks-ftip-x {
+  width: 0;
+  height: 0;
+  border: #333 5px solid;
+  border-bottom-color: transparent;
+  border-left-color: transparent;
+  border-right-color: transparent;
+  position: absolute;
+  bottom: -10px;
+  left: 10px;
+}
+
+.ks-ftip[pos=bottom] .ks-ftip-x {
+  top: -10px;
+  bottom: auto;
+  border-top-color: transparent;
+  border-bottom-color: #333
+}
+

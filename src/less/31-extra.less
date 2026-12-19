@@ -1,0 +1,193 @@
+//============== 附加样式 ==============
+.ks-click {
+  cursor: pointer
+}
+
+//文字
+.ks-text-top {
+  vertical-align: text-top
+}
+
+.ks-text-center {
+  vertical-align: middle
+}
+
+.ks-text-bottom {
+  vertical-align: text-bottom
+}
+
+.ks-editor {
+  border: #ddd 1px solid;
+  background: #fff;
+  border-radius: 3px;
+}
+
+.ks-editor-content .ql-editor {
+  min-height: 280px;
+  max-height: 420px;
+}
+
+.ks-editor .ql-toolbar.ql-snow {
+  border: none;
+  border-bottom: #ddd 1px solid;
+}
+
+.ql-toolbar.ql-snow .ql-formats {
+  border-right: #f2f2f2 1px solid;
+  padding-right: 5px;
+  margin-right: 5px;
+}
+
+.ql-toolbar.ql-snow .ql-formats:last-of-type {
+  border-right: 0;
+  padding-right: 0;
+  margin-right: 0
+}
+
+.ks-editor .ql-container.ql-snow {
+  border: none
+}
+
+.ksaicon {
+  display: inline-block;
+  vertical-align: middle;
+  width: 1em;
+  height: 1em;
+  font-size: var(--font-size-40);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, #a902bd 1%, #3d0244 100%);
+  position: relative
+}
+
+.ksaicon-amt {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  animation: spin 10s linear infinite;
+  z-index: 2;
+}
+
+.ksaicon-amt > div {
+  position: absolute;
+  border-radius: 100%;
+  width: 100%;
+  height: 100%;
+}
+
+.ksaicon-amt div:nth-of-type(1) {
+  border-left: 0.1047em solid #26bd00;
+  border-top: 0.238em solid transparent;
+}
+
+.ksaicon-amt div:nth-of-type(2) {
+  border-top: 0.1047em solid #fcff25;
+  border-right: 0.238em solid transparent;
+}
+
+.ksaicon-amt div:nth-of-type(3) {
+  border-right: 0.1047em solid #ff9425;
+  border-bottom: 0.238em solid transparent;
+}
+
+.ksaicon-amt div:nth-of-type(4) {
+  border-bottom: 0.1047em solid #f51e1e;
+  border-left: 0.238em solid transparent;
+}
+
+.ksaicon-ks {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin: -0.2142em 0 0 -0.2em;
+  z-index: 3;
+  width: 0.4285em;
+  height: 0.4285em;
+  transform: skew(-15deg);
+}
+
+.ksaicon-ks > div {
+  position: absolute;
+  background: #fff;
+}
+
+.ksaicon-ks > div:nth-of-type(1) {
+  width: 0.0952em;
+  height: 0.4285em;
+}
+
+.ksaicon-ks > div:nth-of-type(2) {
+  width: 0.0952em;
+  height: 0.2857em;
+  transform: skew(-45deg);
+  left: 0.1428em;
+}
+
+.ksaicon-ks > div:nth-of-type(3) {
+  width: 0.0952em;
+  height: 0.238em;
+  transform: skew(45deg);
+  top: 0.1857em;
+  left: 0.2142em;
+}
+
+ks-progress {
+  display: inline-block;
+  height: 10px;
+  width: 100%;
+  background: rgba(255, 255, 255, 1);
+  box-shadow: inset rgba(0, 0, 0, .2) 0 0 5px;
+  border-radius: 999em;
+  position: relative;
+
+  span {
+    width: auto;
+    height: 100%;
+    border-radius: 999em;
+    background: #5ab32d;
+    float: left;
+    position: relative;
+    overflow: hidden;
+
+    &:after {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 0;
+      height: 100%;
+      width: 100%;
+      background-image: linear-gradient(to right, transparent, rgb(5, 255, 197) 50%, transparent);
+      animation: ks-progress-cover 2s linear infinite;
+    }
+
+  }
+
+  & i {
+    background: #E12318;
+    color: #fff;
+    position: absolute;
+    padding: 0 3px;
+    z-index: 3;
+    font-size: var(--font-size-12);
+    font-style: normal;
+    height: 14px;
+    border-radius: 999em;
+    top: -8px;
+    //margin-left: -35px;
+    display: none;
+  }
+
+  &[showtext] i {
+    display: inline-block
+  }
+}
+
+@keyframes ks-progress-cover {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+

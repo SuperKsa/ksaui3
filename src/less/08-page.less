@@ -1,0 +1,109 @@
+//============== 分页样式处理 ==============
+ks-page {
+  text-align: center;
+  background: var(--background-light);
+  font-size: 1em;
+  padding-left: 1px;
+  width: auto;
+  height: var(--btn-page-height);
+  margin: 0 auto;
+  display: inline-block;
+
+  > a {
+    color: var(--text-color-gray);
+  }
+
+  *:before {
+    vertical-align: unset
+  }
+
+  > * {
+    float: left;
+    color: var(--text-color-gray);
+    height: var(--item-height);
+    line-height: calc(var(--item-height) - 2px);
+    padding: 0 8px;
+    border: var(--bordercolor) 1px solid;
+    background: none;
+    user-select: none;
+    cursor: pointer;
+    margin-left: -1px;
+  }
+
+  > *:first-child {
+    border-radius: .22em 0 0 .22em;
+  }
+
+  > *:last-child {
+    border-radius: 0 .22em .22em 0;
+  }
+
+  > *:hover {
+    color: var(--text-color-light);
+  }
+
+  > *[active] {
+    background: var(--primary);
+    color: #fff !important;
+    border-color: var(--primary);
+    font-weight: bold;
+  }
+
+  > *[disabled] {
+    cursor: not-allowed;
+    color: #bbb;
+    background: #fff
+  }
+
+  [icon='arrow_right']:before, [icon='last_page']:before {
+    float: right;
+    margin-right: 0;
+  }
+
+  //表单组
+  ks-input-group {
+    font-size: 1em;
+    width: auto;
+    padding: 0;
+    color: var(--textcolor);
+    border: 0;
+
+    > * {
+      font-size: 1em;
+    }
+
+    > input {
+      width: 3.571em;
+      padding: 0 .357em;
+      text-align: center
+    }
+
+    ks-btn {
+      background: var(--gray);
+    }
+  }
+
+  ks-page-btn[disabled] {
+    cursor: not-allowed;
+    background: #f2f2f2
+  }
+
+  &[disabled] {
+    opacity: .5;
+    background: #f2f2f2;
+
+    > * {
+      cursor: not-allowed;
+    }
+  }
+
+  &[size="small"] {
+    font-size: var(--font-size-12);
+    height: var(--btn-page-height-small);
+  }
+  &[size="mini"] {
+    font-size: var(--font-size-12);
+    height: var(--btn-page-height-mini);
+  }
+}
+

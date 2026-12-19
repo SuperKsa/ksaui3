@@ -1,0 +1,165 @@
+//============== 头像尺寸 ==============
+ks-avatar {
+  position: relative;
+  text-align: center;
+  display: inline-block;
+  background: #ccc;
+  color: #fff;
+  width: 64px;
+  height: 64px;
+  line-height: 64px;
+  overflow: hidden;
+  white-space: nowrap;
+  border-radius: 100em;
+  vertical-align: middle;
+  word-break: break-all;
+  font-size: var(--font-size-16);
+
+  &[isstr] {
+    border: #f2f2f2 1px solid;
+  }
+
+  > img {
+    width: 100%;
+    height: auto;
+  }
+
+  > i[icon] {
+    font-size: var(--font-size-28);
+  }
+
+  &[size="small"] {
+    width: 40px;
+    height: 40px;
+    line-height: 40px;
+    font-size: var(--font-size-13);
+
+    > i[icon] {
+      font-size: var(--font-size-24);
+    }
+  }
+
+  &[size="mini"] {
+    width: 24px;
+    height: 24px;
+    line-height: 24px;
+    font-size: var(--font-size-12);
+
+    > i[icon] {
+      font-size: var(--font-size-18);
+    }
+  }
+
+  &[square] {
+    border-radius: 3px;
+  }
+}
+
+//============== 轮播 ==============
+.ks-slide {
+  width: 100%;
+  position: relative;
+  height: auto;
+  overflow: hidden;
+
+  .ks-slide-c {
+    width: 100%;
+    transition: all 0.6s ease-in-out;
+    height: auto;
+    display: flex;
+    flex-flow: row;
+  }
+
+  .ks-slide-c._a {
+
+  }
+
+  .ks-slide-item {
+    width: auto;
+    height: 100%; display: block;
+    z-index: 1;
+    transition: all .6s ease-in-out;
+    flex-shrink: 0
+  }
+
+  //左右控制器
+  .ks-slide-control-prev, .ks-slide-control-next {
+    position: absolute;
+    top: 50%;
+    z-index: 99;
+    cursor: pointer;
+    width: 36px;
+    height: 36px;
+    line-height: 36px;
+    text-align: center;
+    border-radius: 100%;
+    margin-top: -18px;
+    background: #000;
+    transition: all .3s ease-in-out;
+    opacity: 0;
+    display: inline-block;
+    color: #fff;
+  }
+
+  .ks-slide-control-prev {
+    left: 0;
+  }
+
+  .ks-slide-control-next {
+    right: 0;
+  }
+
+  &:hover .ks-slide-control-prev {
+    opacity: .3;
+    left: 15px;
+  }
+
+  &:hover .ks-slide-control-next {
+    opacity: .3;
+    right: 15px;
+  }
+
+  .ks-slide-item._moveon {
+    z-index: 10;
+  }
+
+  .ks-slide-item._hide {
+    opacity: 0;
+    z-index: 0
+  }
+
+  .ks-slide-item._up {
+    z-index: 20
+  }
+
+  .ks-slide-item._on {
+    z-index: 90
+  }
+
+  //状态显示
+  .ks-slide-status {
+    position: absolute;
+    left: 0;
+    bottom: 1em;
+    text-align: center;
+    width: 100%;
+    z-index: 99
+  }
+
+  .ks-slide-status > * {
+    width: 30px;
+    padding: 2px 0;
+    background: rgba(0, 0, 0, .2);
+    color: #fff;
+    font-size: 0.8571em;
+    display: inline-block;
+    cursor: pointer;
+    margin: 0 2px;
+  }
+
+  .ks-slide-status > .a {
+    background: rgba(255, 255, 255, .8);
+    color: inherit;
+  }
+}
+

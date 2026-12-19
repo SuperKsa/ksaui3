@@ -1,0 +1,198 @@
+//============== 常用属性 ==============
+
+//必须属性统一显示在拥有 required 的元素上；避免表单项和内部 label 重复显示
+*[data-required]:before,
+[required]:before {
+  content: '*';
+  color: var(--red);
+  margin-right: 5px;
+  font-family: SimSun;
+  font-size: var(--fontSize);
+}
+
+//带下划线的链接
+.ks-link, .ks-link-line {
+  cursor: pointer
+}
+
+.ks-link-line, .ks-link-line:hover {
+  text-decoration: underline;
+}
+
+//清除浮动
+.ks-clear:after,
+.ks-fl-sub::after,
+.ks-fr-sub::after,
+.ks-slide-c::after {
+  content: '';
+  width: 100%;
+  clear: both;
+  display: block;
+  overflow: hidden
+}
+
+//左浮动
+.ks-fl {
+  float: left
+}
+
+.ks-fl-sub > * {
+  float: left
+}
+
+//右浮动
+.ks-fr {
+  float: right
+}
+
+.ks-fr-sub > * {
+  float: right
+}
+
+//文字方向
+.ks-tl {
+  text-align: left
+}
+
+.ks-tc {
+  text-align: center
+}
+
+.ks-tr {
+  text-align: right
+}
+
+//非块级元素垂直居中
+.ks-middle, .ks-middle-sub > * {
+  vertical-align: middle;
+  display: inline-block;
+}
+
+//小圆点
+ks-dot {
+  width: 6px;
+  height: 6px;
+  line-height: 1.5;
+  display: inline-block;
+  vertical-align: super;
+  border-radius: 2em;
+
+  //消息处理 属性值第一位包含数字1-9
+  &:not(:empty) {
+    width: auto;
+    height: auto;
+    padding: 0 6px;
+    font-size: var(--font-size-12);
+    font-weight: normal;
+    color: #fff;
+    margin: 0 0 0 -8px;
+  }
+
+  .loop(@i) when (@i =< @ColorListLength) {
+    @Cname: extract(@ColorList, @i);
+    @Cval: extract(@ColorListValue, @i);
+    &[color='@{Cname}'] {
+      background: @Cval;
+    }
+    .loop(@i+1);
+  }
+  .loop(1);
+}
+
+//加粗
+.ks-fw0 {
+  font-weight: normal
+}
+
+.ks-fw1 {
+  font-weight: 500;
+  --wght: 200;
+}
+
+.ks-fw2 {
+  font-weight: bold;
+  --wght: 500;
+}
+
+.ks-fw3 {
+  font-weight: bold;
+  --wght: 800;
+}
+
+//字号
+.ks-f00 {
+  font-size: initial;
+}
+
+.ks-f0 {
+  font-size: var(--font-size-10);
+}
+
+.ks-f1 {
+  font-size: var(--font-size-12);
+}
+
+.ks-f2 {
+  font-size: var(--font-size-14);
+}
+
+.ks-f3 {
+  font-size: var(--font-size-16);
+}
+
+.ks-f4 {
+  font-size: var(--font-size-20);
+}
+
+.ks-f5 {
+  font-size: var(--font-size-22);
+}
+
+.ks-f6 {
+  font-size: var(--font-size-24);
+}
+
+.ks-f7 {
+  font-size: var(--font-size-26);
+}
+
+.ks-f8 {
+  font-size: var(--font-size-28);
+}
+
+.ks-f9 {
+  font-size: var(--font-size-30);
+}
+
+.ks-f10 {
+  font-size: var(--font-size-32);
+}
+
+.ks-f11 {
+  font-size: var(--font-size-34);
+}
+
+.ks-f12 {
+  font-size: var(--font-size-36);
+}
+
+.ks-f13 {
+  font-size: var(--font-size-38);
+}
+
+.ks-f14 {
+  font-size: var(--font-size-40);
+}
+
+.ks-f15 {
+  font-size: var(--font-size-42);
+}
+
+.ks-f16 {
+  font-size: var(--font-size-44);
+}
+
+.ks-f17 {
+  font-size: var(--font-size-50);
+}
+

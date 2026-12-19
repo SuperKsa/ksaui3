@@ -1,0 +1,58 @@
+//============== 地区选择 ==============
+//按钮
+ks-area {
+  display: inline-flex;
+  align-items: center;
+  height: var(--item-height);
+  line-height: var(--item-line-height);
+  cursor: pointer;
+  padding: 0 var(--item-padding-x);
+
+  span {
+    float: left;
+    padding: 0 3px;
+    white-space: nowrap;
+  }
+
+  span:last-child {
+    border-right: 0
+  }
+
+  &[maxlevel='1'] span {
+    max-width: 100%;
+  }
+
+  &[maxlevel='2'] span {
+    max-width: 50%;
+  }
+
+  &[maxlevel='3'] span {
+    max-width: 33.33333%;
+  }
+
+  &[maxlevel='4'] span {
+    max-width: 25%;
+  }
+}
+
+//============== 菜单 ==============
+.ks-menu > * {
+  padding: 10px;
+  display: block;
+}
+
+.ks-menu > .ks-label {
+  margin-bottom: 0
+}
+
+//============== 附加效果 ==============
+//去掉动画
+.ks-no-transition {
+  transition: none !important;
+}
+
+//默认动画 线性3ms
+.ks-transition {
+  transition: var(--default-transition);
+}
+

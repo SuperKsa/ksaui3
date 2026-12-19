@@ -1,0 +1,476 @@
+//============== 表单结构 ==============
+
+//处理表单布局
+ks-form {
+  display: block;
+
+  ks-form-item {
+    margin-bottom: 25px;
+    display: flex;
+    align-items: center; /* 垂直居中 */
+    width: 100%;
+  }
+
+  > :last-child {
+    margin-bottom: 0
+  }
+
+  ks-form-label {
+    width: 125px;
+    flex: 0 0 auto;
+    text-align: right;
+    padding-right: 12px;
+  }
+
+  ks-form-content {
+    width: 100%;
+    flex: auto;
+    min-width: 0;
+  }
+
+  ks-form-extra {
+    min-height: 24px;
+    line-height: 24px;
+    font-size: var(--font-size-form-extra);
+    color: rgba(0, 0, 0, .4);
+    width: 100%;
+    display: block;
+  }
+
+  ks-form-group {
+    display: table;
+    width: 100%;
+
+    > * {
+      display: table-cell;
+      width: auto;
+      padding: 0 10px;
+    }
+
+    > :first-child {
+      padding-left: 0;
+    }
+
+    > :last-child {
+      padding-right: 0;
+    }
+  }
+
+  //搜索框模式
+  &[search] {
+    position: relative;
+    padding-bottom: 36px;
+    height: auto;
+    overflow: hidden;
+    display: block;
+
+    ks-form-label {
+      min-width: 100px;
+      text-align: right
+    }
+
+    > * {
+      float: left;
+      width: 33.333333%;
+      margin: 0 0 10px 0;
+    }
+
+    ks-form-btn {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      width: auto;
+      margin: 0
+    }
+
+    ks-form-content > .ks-select {
+      width: 100%
+    }
+  }
+
+  &[size='small'],
+  &[size='mini'] {
+    ks-form-item {
+      margin-bottom: 10px;
+    }
+
+    ks-form-label {
+      height: var(--item-height);
+      line-height: var(--item-height);
+    }
+
+    .ks-select {
+      min-width: 60px;
+    }
+  }
+
+  &[inline] {
+    display: inline-block;
+
+    > * {
+      width: auto;
+      margin-bottom: 0;
+      display: inline-block;
+      vertical-align: middle;
+    }
+
+    ks-form-label, ks-form-content, ks-form-extra {
+      float: none;
+      width: auto;
+      text-align: left;
+      display: inline-block;
+      vertical-align: top;
+    }
+  }
+
+  //垂直结构
+  &[top] {
+    ks-form-item { display: block;}
+    ks-form-label, ks-form-content, ks-form-extra {
+      display: block;
+      width: 100%;
+      text-align: left;
+    }
+
+    ks-form-label:after {
+      content: '';
+    }
+  }
+}
+
+//普通行
+.ks-row-arrow:after {
+  content: '';
+  display: block;
+  width: 100%;
+  clear: both;
+  overflow: hidden;
+}
+
+//限制行 只有一行文字 固定高度 超出裁切 相对定位
+.ks-row-x {
+  width: 100%;
+  height: 1.71428em;
+  line-height: 1.71428em;
+  position: relative;
+  overflow: hidden;
+}
+
+//普通行 带右箭头
+.ks-row-arrow {
+  position: relative;
+  padding-right: 1.4em;
+}
+
+.ks-row-arrow:before {
+  font-family: @iconfont;
+  content: '\ea6e';
+  height: 1.2em;
+  line-height: 1.2em;
+  position: absolute;
+  top: 50%;
+  right: 0;
+  margin-top: -0.6em;
+}
+
+ks-row {
+  display: block;
+
+  &[flex] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+  }
+
+  &[spacing='1'] {
+    margin: -2.5px
+  }
+
+  &[spacing='2'] {
+    margin: -5px
+  }
+
+  &[spacing='3'] {
+    margin: -10px
+  }
+
+  &[spacing='4'] {
+    margin: -15px
+  }
+
+  &[spacing='5'] {
+    margin: -20px
+  }
+
+  &[spacing='6'] {
+    margin: -25px
+  }
+
+  &[spacing='1'] > ks-col {
+    padding: 2.5px
+  }
+
+  &[spacing='2'] > ks-col {
+    padding: 5px
+  }
+
+  &[spacing='3'] > ks-col {
+    padding: 10px
+  }
+
+  &[spacing='4'] > ks-col {
+    padding: 15px
+  }
+
+  &[spacing='5'] > ks-col {
+    padding: 20px
+  }
+
+  &[spacing='6'] > ks-col {
+    padding: 25px
+  }
+
+  //内容垂直居中 -4px未考虑多场景下
+  &[middle] > ks-col:before {
+    height: 100%;
+    display: inline-block;
+    content: '';
+    vertical-align: middle;
+    margin-left: -5px;
+  }
+}
+
+ks-col {
+  flex: 1 0 auto;
+
+  &[span] {
+    flex: 0 0 auto
+  }
+
+  &[span='1'] {
+    width: 8.33333%;
+  }
+
+  &[span='2'] {
+    width: 16.66667%;
+  }
+
+  &[span='3'] {
+    width: 25%;
+  }
+
+  &[span='4'] {
+    width: 33.33333%;
+  }
+
+  &[span='5'] {
+    width: 41.66667%;
+  }
+
+  &[span='6'] {
+    width: 50%;
+  }
+
+  &[span='7'] {
+    width: 58.33333%;
+  }
+
+  &[span='8'] {
+    width: 66.66667%;
+  }
+
+  &[span='9'] {
+    width: 75%;
+  }
+
+  &[span='10'] {
+    width: 83.33333%;
+  }
+
+  &[span='11'] {
+    width: 91.66667%;
+  }
+
+  &[span='12'] {
+    width: 100%;
+  }
+}
+
+.ks-ie9, .ks-ie10 {
+  ks-row[flex] {
+    display: block;
+  }
+
+  ks-col {
+    float: left;
+    display: block
+  }
+}
+
+//栅格 平板
+@media only screen and (min-width: 576px) {
+  ks-col {
+    &[sm='1'] {
+      width: 8.33333%;
+    }
+
+    &[sm='2'] {
+      width: 16.66667%;
+    }
+
+    &[sm='3'] {
+      width: 25%;
+    }
+
+    &[sm='4'] {
+      width: 33.33333%;
+    }
+
+    &[sm='5'] {
+      width: 41.66667%;
+    }
+
+    &[sm='6'] {
+      width: 50%;
+    }
+
+    &[sm='7'] {
+      width: 58.33333%;
+    }
+
+    &[sm='8'] {
+      width: 66.66667%;
+    }
+
+    &[sm='9'] {
+      width: 75%;
+    }
+
+    &[sm='10'] {
+      width: 83.33333%;
+    }
+
+    &[sm='11'] {
+      width: 91.66667%;
+    }
+
+    &[sm='12'] {
+      width: 100%;
+    }
+  }
+
+}
+
+//栅格 PC
+@media only screen and (min-width: 992px) {
+  ks-col {
+    &[pc='1'] {
+      width: 8.33333%;
+    }
+
+    &[pc='2'] {
+      width: 16.66667%;
+    }
+
+    &[pc='3'] {
+      width: 25%;
+    }
+
+    &[pc='4'] {
+      width: 33.33333%;
+    }
+
+    &[pc='5'] {
+      width: 41.66667%;
+    }
+
+    &[pc='6'] {
+      width: 50%;
+    }
+
+    &[pc='7'] {
+      width: 58.33333%;
+    }
+
+    &[pc='8'] {
+      width: 66.66667%;
+    }
+
+    &[pc='9'] {
+      width: 75%;
+    }
+
+    &[pc='10'] {
+      width: 83.33333%;
+    }
+
+    &[pc='11'] {
+      width: 91.66667%;
+    }
+
+    &[pc='12'] {
+      width: 100%;
+    }
+  }
+
+}
+
+//栅格 高分屏
+@media only screen and (min-width: 1900px) {
+  ks-col {
+    &[hd='1'] {
+      width: 8.33333%;
+    }
+
+    &[hd='2'] {
+      width: 16.66667%;
+    }
+
+    &[hd='3'] {
+      width: 25%;
+    }
+
+    &[hd='4'] {
+      width: 33.33333%;
+    }
+
+    &[hd='5'] {
+      width: 41.66667%;
+    }
+
+    &[hd='6'] {
+      width: 50%;
+    }
+
+    &[hd='7'] {
+      width: 58.33333%;
+    }
+
+    &[hd='8'] {
+      width: 66.66667%;
+    }
+
+    &[hd='9'] {
+      width: 75%;
+    }
+
+    &[hd='10'] {
+      width: 83.33333%;
+    }
+
+    &[hd='11'] {
+      width: 91.66667%;
+    }
+
+    &[hd='12'] {
+      width: 100%;
+    }
+  }
+
+}
+
+th.ks-label {
+  width: 100px;
+  padding: 10px;
+}
+

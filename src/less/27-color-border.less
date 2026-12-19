@@ -1,0 +1,127 @@
+//============== 文字、背景颜色 ==============
+
+.loop(@i) when (@i =< @ColorListLength) {
+  @Cname: extract(@ColorList, @i);
+  @Cval: extract(@ColorListValue, @i);
+  .ks-bg-@{Cname} {
+    background-color: @Cval;
+  }
+  .ks-text-@{Cname} {
+    color: @Cval;
+  }
+  .ks-tag-@{Cname} {
+    color: @Cval;
+    border-color: @Cval;
+  }
+  .loop(@i+1);
+}
+
+.loop(1);
+
+//============== 边框 ==============
+
+.ks-bd {
+  border: var(--bordercolor) 1px solid;
+}
+
+.ks-bd0 {
+  border: 0 !important;
+}
+
+.ks-bd-t {
+  border-top: var(--bordercolor) 1px solid;
+}
+
+.ks-bd-r {
+  border-right: var(--bordercolor) 1px solid;
+}
+
+.ks-bd-b {
+  border-bottom: var(--bordercolor) 1px solid;
+}
+
+.ks-bd-l {
+  border-left: var(--bordercolor) 1px solid;
+}
+
+//============== 分割线 ==============
+ks-hr {
+  background: var(--bordercolor);
+  width: 100%;
+  height: 1px;
+  display: block;
+}
+
+//============== 分割线 ==============
+ks-line {
+  position: relative;
+  display: block;
+  text-align: center
+}
+
+ks-line[label]:before {
+  content: '';
+  height: 1px;
+  background: #ddd;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  z-index: 1
+}
+
+ks-line[label]:after {
+  content: attr(label);
+  padding: 0 0.7em;
+  background: #fff;
+  position: relative;
+  z-index: 2;
+}
+
+/* ============== 其他杂项 ============== */
+/* Flexbox 布局 */
+ks-flex, .ks-flex {
+  display: flex;
+
+  &[vertical] {
+    flex-direction: column;
+    height: 100%;
+    flex-flow: column
+  }
+
+  > * {
+    flex: none;
+  }
+
+  /* 撑满 填充 */
+
+  > *[auto] {
+    flex: 1
+  }
+}
+
+/* 容器 垂直滚动 */
+.ks-scroll-y {
+  overflow: hidden auto;
+}
+
+/* 容器 横向滚动 */
+.ks-scroll-x {
+  overflow: auto hidden;
+}
+
+/* 禁止鼠标选中 */
+.ks-noselect {
+  user-select: none
+}
+
+/* 磨砂背景 */
+.ks-bgf {
+  backdrop-filter: blur(10px);
+}
+
+/* 鼠标 - 手型 */
+.ks-pointer {
+  cursor: pointer
+}
+

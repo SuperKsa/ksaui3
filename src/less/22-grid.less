@@ -1,0 +1,45 @@
+//============== 行 & 列 & 布局 ==============
+//最大高度
+.ks-max-h {
+  height: 100%;
+}
+
+//最大宽度
+.ks-max-w {
+  width: 100%;
+}
+
+//相对定位
+.ks-pos {
+  position: relative;
+}
+
+/*绝对定位，将会按照1234对应四个角定位
+    1 2
+    3 4
+*/
+.ks-pos-1, .ks-pos-2, .ks-pos-3, .ks-pos-4 {
+  position: absolute;
+  z-index: 9;
+}
+
+.ks-pos-1 {
+  left: 0;
+  top: 0;
+}
+
+.ks-pos-2 {
+  right: 0;
+  top: 0;
+}
+
+.ks-pos-3 {
+  left: 0;
+  bottom: 0;
+}
+
+.ks-pos-4 {
+  right: 0;
+  bottom: 0;
+}
+

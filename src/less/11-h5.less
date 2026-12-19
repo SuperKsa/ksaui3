@@ -1,0 +1,121 @@
+//============== ks框架 H5 ==============
+ks, .ks {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  position: relative;
+  flex-direction: column;
+
+  > ks-side, > .ks-side {
+    width: 220px;
+    flex: 0 0 auto
+  }
+
+  > ks-content, > .ks-content {
+    flex: 1;
+    flex-basis: auto;
+    overflow: hidden;
+    overflow-y: auto;
+    width: 100%;
+    height: 100%;
+
+    ks-navbar-content, .ks-navbar-content {
+      display: block;
+      width: 100%;
+      height: 100%;
+      overflow: auto;
+
+      &[active] {
+        display: block;
+      }
+    }
+  }
+
+  > ks-footer, > ks-header,
+  > .ks-footer, > .ks-header {
+    flex: 0 0 auto;
+  }
+
+  &[navbar] {
+    padding-bottom: 1.1rem;
+    display: block;
+    height: auto
+  }
+}
+
+ks-navbar {
+  height: 1.1rem;
+  width: 100%;
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  background: #fff;
+  z-index: 900;
+
+  &:before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 200%;
+    height: 1px;
+    background: #ddd;
+    transform: scale(.5) translateX(-50%);
+  }
+
+  > ks-navbar-item {
+    padding-top: 0.3rem;
+    text-align: center;
+    flex: 1;
+    position: relative;
+    cursor: pointer;
+    font-size: 0.24rem;
+    //获得焦点
+    &[active] {
+      color: var(--highcolor);
+    }
+
+    //带图标的处理
+    &[icon]:before {
+      display: block;
+      width: 100%;
+      height: 0.54rem;
+      line-height: 0.54rem;
+      font-size: 0.46rem;
+      text-align: center;
+      margin: -0.2rem 0 0 0 !important;
+    }
+
+    //消息处理 默认圆点
+    &[news]:after {
+      content: '';
+      background: var(--red);
+      width: 0.12rem;
+      height: 0.12rem;
+      position: absolute;
+      left: 50%;
+      top: 1px;
+      border-radius: 0.2rem;
+      margin: 0.06rem 0 0 0.15rem;
+      transform: scale(.8);
+    }
+
+    //消息处理 属性值第一位包含数字1-9
+    &[news^="1"]:after, &[news^="2"]:after, &[news^="3"]:after, &[news^="4"]:after,
+    &[news^="5"]:after, &[news^="6"]:after, &[news^="7"]:after, &[news^="8"]:after, &[news^="9"]:after {
+      content: "" attr(news) "";
+      width: auto;
+      height: auto;
+      padding: 0.02rem 0.06rem;
+      font-size: 0.12rem;
+      font-weight: bold;
+      color: #fff;
+      border: #fff 0.02rem solid;
+      margin: 0 0 0 0.05rem;
+    }
+  }
+}
+

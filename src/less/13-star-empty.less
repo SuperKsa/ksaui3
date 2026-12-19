@@ -1,0 +1,25 @@
+//============== 星星评分显示组件 ==============
+ks-star {
+  color: #FFA101;
+
+  &[value='0'] > *,
+  > [active] ~ * {
+    color: #ccc;
+  }
+}
+
+//============== 暂无数据 ==============
+ks-empty {
+  display: block;
+  padding: 30px 0;
+  text-align: center;
+  color: #cacaca
+}
+
+ks-empty:before {
+  content: '\ecec';
+  font-size: 3em;
+  font-family: @iconfont;
+  display: block;
+}
+

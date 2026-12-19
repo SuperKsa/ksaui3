@@ -1,0 +1,104 @@
+//============== 输入框组 ==============
+ks-input-group {
+  display: inline-flex;
+  align-items: stretch; /* 垂直居中 */
+  width: 100%;
+  border-collapse: separate;
+  vertical-align: middle;
+
+  > .ks-checkbox, > .ks-radio, > .ks-switch {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 5px;
+  }
+
+  //输入框内部的左右图标是绝对定位辅助节点，不参与输入组 flex 分配
+  > left[icon], > right[icon] {
+    display: flex;
+    z-index: 10;
+  }
+  > * {margin-left:-1px;}
+  //默认所有去圆角
+  > *, > .ks-input > input, > .ks-input > textarea {
+    border-radius: 0;
+    vertical-align: middle;
+    font-style: normal;
+    white-space: nowrap;
+  }
+
+  > .ks-input:not(input):not(ks-btn) {
+    border: 0;
+  }
+  //文本输入区占用剩余空间；选择器、按钮和状态控件保持自身内容宽度
+  > .ks-input:not(input):not(ks-btn) {
+    flex: 1 1 160px;
+    min-width: 0;
+    width: auto;
+  }
+
+  > .ks-select,
+  > .ks-date,
+  > ks-area,
+  > .ks-range,
+  > .ks-file,
+  > .ks-checkbox,
+  > .ks-radio,
+  > .ks-switch,
+  > ks-btn {
+    flex: 0 0 auto;
+  }
+
+  //所有直接子项共享边框，文本输入包装层的边框由内部 input 绘制
+  > *:not(input) {
+    border: var(--bordercolor) 1px solid;
+  }
+
+  > .ks-input:not(input) {
+    border: 0;
+  }
+
+  > *:first-child,
+  > *:first-child > input {
+    border-left-width: 1px;
+    border-radius: 3px 0 0 3px;
+  }
+
+  > *:last-child,
+  > *:last-child > input {
+    border-right-width: 1px;
+    border-radius: 0 3px 3px 0;
+  }
+
+  /* 所有无class 无style的标签都加上内边距和垂直居中 */
+  > * {
+    display: flex;
+    align-items: center; /* 垂直居中 */
+    justify-content: center; /* 水平居中，如果需要的话 */
+  }
+  > div:not([class]), > span:not([class]), > i:not([class]) {
+    padding: 0 var(--item-padding-x);
+  }
+
+  > .ks-input {
+    width: auto;
+  }
+
+  > ks-btn {
+    box-shadow: none;
+    height: var(--item-height);
+    line-height: var(--item-line-height);
+    font-size: inherit;
+
+    &[size='small'] {
+      height: var(--item-height-small);
+      line-height: var(--item-line-height-small);
+    }
+
+    &[size='mini'] {
+      height: var(--btn-height-mini);
+      line-height: var(--btn-line-height-mini);
+    }
+  }
+}
+

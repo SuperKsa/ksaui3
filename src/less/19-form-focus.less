@@ -1,0 +1,136 @@
+//============== 表单焦点状态 ==============
+//focus 获得焦点
+.ks-input input:not(:disabled):focus,
+.ks-input textarea:not(:disabled):focus,
+input.ks-input:not(:disabled):focus,
+.ks-textarea textarea:not(:disabled):focus,
+ks-input-group > input:focus,
+ks-input-group > textarea:focus,
+.ks-select[active],
+ks-area:not([disabled])[active] {
+  border-color: var(--highcolor);
+  box-shadow: 0 0 0 2px rgba(45, 140, 240, .2);
+  position: relative;
+  z-index: 9
+}
+
+//图片上传组件
+ks-pic {
+  display: inline-block;
+  width: var(--input-pic-size);
+  height: var(--input-pic-size);
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--input-background);
+  border: var(--input-border) 1px dashed;
+  position: relative;
+  /* 上传时的进度展示 */
+
+  &[uploading] {
+    &:after {
+      content: '';
+      height: 5px;
+      width: var(--progress);
+      background: #00e747;
+      border-radius: 99px;
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      z-index: 3;
+    }
+
+    &:before {
+      content: '';
+      width: 100%;
+      height: calc(100% - var(--progress));
+      background: rgba(0, 0, 0, .5);
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      z-index: 2;
+    }
+  }
+
+  &:not([disabled]):hover {
+    border-color: var(--input-border-hover);
+  }
+
+  > label {
+    display: block;
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 10;
+    cursor: pointer;
+    text-align: center;
+    font-size: var(--font-size-56);
+    color: var(--input-text);
+    --icon-size: var(--font-size-26);
+    &[icon]:before {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      margin: calc(0px - var(--icon-size) / 2) 0 0 calc(0px - var(--icon-size) / 2);
+      font-size: var(--icon-size);
+      width: var(--icon-size); height: var(--icon-size); line-height: var(--icon-size);
+      color: var(--input-border);
+    }
+
+    > input[type=file] {
+      display: none;
+    }
+  }
+
+  ._preview {
+    display: block;
+    width: 100%;
+    height: 100%;
+
+    img {
+      width: 100%;
+      min-height: 100%;
+    }
+
+    ~ label:before {
+      display: none;
+    }
+  }
+
+  ks-pic-thumb {
+    height: 100%;
+
+    img {
+      width: 100%;
+    }
+
+    > *[icon*=delete] {
+      display: none;
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: rgba(0, 0, 0, .9);
+      color: #fff;
+      text-align: center;
+      cursor: pointer;
+      padding: 4px 0
+    }
+
+    &:hover > *[icon*=delete] {
+      display: block
+    }
+
+    & ~ label {
+      display: none;
+      background: rgba(0, 0, 0, .3);
+      color: rgba(255, 255, 255, .6);
+    }
+  }
+
+  &:hover ks-pic-thumb ~ label {
+    display: block
+  }
+}
+

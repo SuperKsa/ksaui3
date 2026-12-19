@@ -1,0 +1,162 @@
+//============== Retained feature: color inputs, history and eyedropper ==============
+.ks-layer-color .ks-layer-color-pancel,
+.ks-color-bars ._color_selector,
+.ks-color-bars ._alpha_selector { touch-action: none; }
+
+.ks-color-overview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+}
+
+.ks-color-overview ._showcolor { width: 38px; flex: 0 0 38px; }
+
+.ks-color-preview-checker {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  overflow: hidden;
+  border: 1px solid var(--bordercolor);
+  border-radius: 3px;
+  background-image: linear-gradient(45deg, #ddd 25%, transparent 25%),
+  linear-gradient(-45deg, #ddd 25%, transparent 25%),
+  linear-gradient(45deg, transparent 75%, #ddd 75%),
+  linear-gradient(-45deg, transparent 75%, #ddd 75%);
+  background-size: 10px 10px;
+  background-position: 0 0, 0 5px, 5px -5px, -5px 0;
+  ._preview_color { position: absolute; inset: 0; box-shadow: none; }
+}
+
+.ks-color-bars { flex: 1 1 auto; min-width: 0; }
+.ks-color-bars ._select_color { height: 12px; }
+.ks-color-bars ._color_selector { height: 12px; border-radius: 2px; }
+.ks-color-bars ._alpha_tools { height: 12px; margin-top: 7px; }
+
+.ks-layer-color .ks-layer-color-content .ks-color-bars ._alpha_selector {
+  height: 12px;
+  border-radius: 2px;
+  background-color: #fff;
+  background-image: linear-gradient(45deg, #ddd 25%, transparent 25%),
+  linear-gradient(-45deg, #ddd 25%, transparent 25%),
+  linear-gradient(45deg, transparent 75%, #ddd 75%),
+  linear-gradient(-45deg, transparent 75%, #ddd 75%),
+  linear-gradient(to right, transparent, var(--ks-alpha-color, #000));
+  background-size: 8px 8px, 8px 8px, 8px 8px, 8px 8px, 100% 100%;
+  background-position: 0 0, 0 4px, 4px -4px, -4px 0, 0 0;
+}
+
+.ks-color-eyedropper {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  color: var(--text-color);
+  border: 1px solid var(--bordercolor);
+  border-radius: 3px;
+  background: var(--background-light);
+  font-size: var(--font-size-11);
+  cursor: pointer;
+
+  &:hover:not(:disabled) { border-color: var(--input-border-hover); color: var(--highcolor); }
+  &:focus-visible { outline: 2px solid var(--highcolor); outline-offset: 2px; }
+  &:disabled { opacity: .5; cursor: not-allowed; }
+}
+
+.ks-color-eyedropper-icon {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px 3px 5px 5px;
+  border-top-color: transparent;
+  transform: rotate(-45deg);
+  position: relative;
+
+  &:after {
+    content: '';
+    position: absolute;
+    left: 2px;
+    bottom: -4px;
+    width: 4px;
+    height: 4px;
+    border-left: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+  }
+}
+
+.ks-color-fields {
+  display: grid;
+  grid-template-columns: 1.45fr repeat(4, 1fr);
+  gap: 7px;
+  margin-top: 12px;
+
+  ._color-input { min-width: 0; }
+}
+
+.ks-layer-color .ks-layer-color-content .ks-color-fields ._color-input input {
+  width: 100%;
+  height: 28px;
+  padding: 0 4px;
+  border: 1px solid var(--bordercolor);
+  border-radius: 3px;
+  box-shadow: none;
+  font-size: var(--font-size-11);
+
+  &:focus { border-color: var(--input-border-hover); }
+  &.ks-color-input-invalid { border-color: var(--danger); }
+}
+
+.ks-layer-color .ks-layer-color-content .ks-color-fields ._color-input span {
+  margin-top: 4px;
+  font-size: var(--font-size-9);
+  line-height: 1.2;
+}
+
+.ks-color-history {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 26px;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--bordercolor);
+}
+
+.ks-color-history-title { flex: 0 0 auto; color: var(--text-color-gray); font-size: var(--font-size-color-history); }
+
+.ks-color-history-list {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-width: 0;
+}
+
+.ks-color-history-item {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, .15);
+  border-radius: 3px;
+  background: var(--history-color);
+  cursor: pointer;
+
+  &:hover { border-color: var(--highcolor); }
+  &:focus-visible { outline: 2px solid var(--highcolor); outline-offset: 2px; }
+}
+
+.ks-color-history-empty { color: var(--text-color-gray); font-size: var(--font-size-color-history); }
+
+.ks-layer-color .ks-layer-content {
+  max-height: calc(100vh - 20px);
+  overflow-y: auto;
+}
+
+@media (max-width: 420px) {
+  .ks-layer-color .ks-layer-color-tools { padding: 0 11px 14px; }
+  .ks-color-fields { gap: 5px; }
+  .ks-color-eyedropper { padding: 0 6px; }
+}

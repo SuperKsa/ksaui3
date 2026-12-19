@@ -1,0 +1,117 @@
+//============== 清理浮动 ==============
+ks-col:after,
+ks-card:after,
+ks-card-content:after,
+.ks-step:after,
+ks-col:after,
+ks-layout:after,
+ks-alert:after,
+.ks-row:after,
+.ks-ie9 ks-row[flex]:after,
+.ks-ie10 ks-row[flex]:after,
+ks-card-title:after,
+ks-card-content:after,
+ks-content {
+  content: ' ';
+  clear: both;
+  display: block;
+  width: 100%;
+  height: 0;
+  overflow: hidden
+}
+
+//============== 自定义新元素 ==============
+// 货币
+ks-price {
+  font-size: 1em;
+  display: inline-block;
+
+  small {
+    display: inline-block;
+  }
+
+  unit {
+    font-size: .7em;
+    display: inline-block;
+  }
+}
+
+// 卡片
+ks-card {
+  display: block;
+  background: var(--card-background);
+  border-radius: var(--card-border-radius);
+  border: var(--card-border);
+  box-shadow: var(--card-box-shadow);
+  backdrop-filter: var(--card-box-filter);
+
+  ks-card-title {
+    font-size: 1.071428em;
+    font-weight: 500;
+    border-bottom: var(--card-box-title-bordercolor);
+  }
+}
+
+//============== 主框架 白色背景 ==============
+
+.ks-box {
+  background: #fff;
+  padding: 15px;
+}
+
+.ks-box:not(:last-of-type) {
+  margin-bottom: 15px;
+}
+
+.ks-box:after {
+  content: '';
+  width: 100%;
+  height: 0;
+  overflow: hidden;
+  clear: both;
+}
+
+.ks-box-title {
+  font-size: var(--font-size-16);
+  font-weight: bold;
+  padding: 0 15px;
+  margin: 0 -15px 15px;
+}
+
+//============== 当前位置 ==============
+ks-navaction {
+  display: block;
+  margin-bottom: 15px;
+
+  > *:not(ks-btn) {
+    float: left;
+    padding: 0 10px 0 0;
+    margin-right: 10px;
+    position: relative
+  }
+
+  > *:not(ks-btn):after {
+    content: '';
+    display: inline-block;
+    position: absolute;
+    top: 50%;
+    right: 0;
+    margin-top: -3px;
+    vertical-align: middle;
+    width: 6px;
+    height: 6px;
+    border: var(--textcolor) 1px solid;
+    border-left: 0;
+    border-bottom: 0;
+    transform: rotate(45deg);
+  }
+
+  > :not(ks-btn):last-child {
+    margin-right: 0
+  }
+
+  > :not(ks-btn):last-child:after {
+    display: none
+  }
+}
+

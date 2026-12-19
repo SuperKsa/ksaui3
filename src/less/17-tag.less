@@ -1,0 +1,95 @@
+//============== ks-tag标记 ==============
+ks-tag {
+  display: inline-block;
+  white-space: nowrap;
+  padding: 2px 5px;
+  font-size: var(--font-size-tag);
+  border-radius: 3px;
+  vertical-align: middle;
+  background: #e6effb;
+  color: var(--defcolor);
+  position: relative;
+
+  &[close] {
+    padding-right: 18px;
+  }
+
+  &[cap] {
+    border-radius: 1em;
+  }
+
+  //圆角
+  &:not([line]) {
+    .loop(@i) when (@i =< @ColorListLength) {
+      @Cname: extract(@ColorList, @i);
+      @Cval: extract(@ColorListValue, @i);
+      &[color='@{Cname}'] {
+        background: @Cval;
+        color: #fff;
+      }
+      .loop(@i+1);
+    }
+    .loop(1);
+
+    &[color='white'] {
+      color: var(--textcolor);
+      border: #f2f2f2 1px solid
+    }
+  }
+
+  &[line] {
+    border: var(--bordercolor) 1px solid;
+    color: inherit;
+    background: none;
+    .loop(@i) when (@i =< @ColorListLength) {
+      @Cname: extract(@ColorList, @i);
+      @Cval: extract(@ColorListValue, @i);
+      &[color='@{Cname}'] {
+        color: @Cval;
+        border-color: @Cval;
+        background: none;
+      }
+      .loop(@i+1);
+    }
+    .loop(1);
+  }
+
+  > i[icon="close"] {
+    font-size: var(--font-size-14);
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    text-align: center;
+    line-height: 10px;
+    cursor: pointer;
+    opacity: .7;
+    position: absolute;
+    right: 5px;
+    top: 50%;
+    margin-top: -6px;
+
+    &:before {
+      float: left;
+    }
+
+    &:hover {
+      opacity: 1
+    }
+  }
+
+  &[edit] {
+    cursor: pointer
+  }
+
+  > input[type="text"] {
+    position: absolute;
+    left: 0;
+    top: 0;
+    border: none;
+    background: none;
+    width: 100%;
+    height: 100%;
+    padding: 0 .4em;
+  }
+}
+
