@@ -1847,29 +1847,6 @@ input.range-ctl:active::-webkit-slider-thumb {
   font-variant-numeric: tabular-nums;
 }
 
-/* ================= 入场编排 ================= */
-.js-reveal .reveal {
-  opacity: 0;
-  transform: translateY(14px);
-  transition:
-    opacity .55s cubic-bezier(.2, .8, .2, 1),
-    transform .55s cubic-bezier(.2, .8, .2, 1);
-  transition-delay: var(--d, 0ms);
-}
-
-.js-reveal .reveal.is-in {
-  opacity: 1;
-  transform: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .js-reveal .reveal {
-    opacity: 1;
-    transform: none;
-    transition: none;
-  }
-}
-
 /* ================= 响应式 ================= */
 @media (max-width: 1080px) {
   .doc {
