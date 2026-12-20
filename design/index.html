@@ -9,48 +9,49 @@
    Typography / neutral base
    ============================================================ */
 :root{
-  --font:"SF Pro Text","SF Pro SC",-apple-system,BlinkMacSystemFont,"Noto Sans CJK SC","PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro SC","Helvetica Neue","Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif;
   --mono:"SF Mono","JetBrains Mono","Noto Sans Mono CJK SC",ui-monospace,monospace;
 
-  --ink:#191A1C;
-  --ink-2:#3D4046;
-  --ink-3:#6B6F76;
-  --ink-4:#9B9FA6;
-  --line:#E5E4E0;
-  --line-2:#D8D7D2;
-  --line-soft:rgba(25,26,28,.07);
+  --ink:#16181B;
+  --ink-2:#3A3E44;
+  --ink-3:#676C74;
+  --ink-4:#979CA4;
+  --line:rgba(22,24,28,.08);
+  --line-2:rgba(22,24,28,.14);
+  --line-soft:rgba(22,24,28,.06);
 
-  --canvas:#F1F0ED;
-  --surface:#FFFFFF;
-  --surface-2:#FAFAF8;
-  --surface-3:#F5F5F2;
+  --canvas:#F2F2F0;
+  --surface:#FCFCFB;
+  --surface-2:#F7F7F5;
+  --surface-3:#F0F0EE;
 
-  --accent:#1B4BE0;
-  --accent-hover:#173FC4;
-  --accent-ink:#12359F;
-  --accent-tint:#EDF1FD;
-  --accent-line:rgba(27,75,224,.22);
+  --accent:#0B66E0;
+  --accent-hover:#0A5CCB;
+  --accent-ink:#0A4CAB;
+  --accent-tint:rgba(11,102,224,.09);
+  --accent-line:rgba(11,102,224,.22);
 
-  --ok:#1C7A4E;
-  --ok-tint:#EAF5EF;
-  --warn:#9A6512;
-  --warn-tint:#FBF2E2;
-  --danger:#C4402F;
-  --danger-tint:#FBEDEB;
+  --ok:#1D7A4B;
+  --ok-tint:rgba(29,122,75,.10);
+  --warn:#8A5A12;
+  --warn-tint:rgba(138,90,18,.10);
+  --danger:#C0392B;
+  --danger-tint:rgba(192,57,43,.10);
 
   --r-xs:5px;
   --r-sm:6px;
   --r-md:8px;
-  --r-lg:12px;
-  --r-xl:16px;
+  --r-lg:10px;
+  --r-xl:14px;
 
-  --s1:0 1px 1px rgba(22,24,28,.04),0 1px 2px rgba(22,24,28,.05);
-  --s2:0 1px 2px rgba(22,24,28,.05),0 6px 16px -8px rgba(22,24,28,.16);
-  --s3:0 2px 6px rgba(22,24,28,.06),0 26px 56px -18px rgba(22,24,28,.26),0 8px 20px -12px rgba(22,24,28,.14);
+  --s1:0 1px 1.5px rgba(20,22,26,.05);
+  --s2:0 1px 2px rgba(20,22,26,.06),0 10px 24px -14px rgba(20,22,26,.20);
+  --s3:0 1px 2px rgba(20,22,26,.05),0 26px 54px -18px rgba(20,22,26,.24),0 8px 20px -12px rgba(20,22,26,.12);
 
   --ease:cubic-bezier(.2,.75,.25,1);
+  --spring:cubic-bezier(.34,1.24,.64,1);
   --h-topbar:56px;
-  --h-ctl:34px;
+  --h-ctl:32px;
 }
 
 *{box-sizing:border-box;margin:0;padding:0}
@@ -93,10 +94,11 @@ body:has(.screen:target) .screen:target{display:grid}
 .screen:before{
   content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
   background:
-    radial-gradient(680px 420px at 82% -6%,rgba(27,75,224,.10),transparent 62%),
-    radial-gradient(560px 380px at 8% 104%,rgba(154,101,18,.07),transparent 64%),
-    radial-gradient(520px 300px at 46% 120%,rgba(28,122,78,.05),transparent 60%),
-    var(--canvas);
+    radial-gradient(620px 460px at -8% 2%,rgba(11,102,224,.15),transparent 66%),
+    radial-gradient(920px 540px at 78% -14%,rgba(11,102,224,.055),transparent 62%),
+    radial-gradient(520px 380px at 6% 92%,rgba(22,24,28,.055),transparent 70%),
+    radial-gradient(760px 460px at 2% 106%,rgba(11,102,224,.045),transparent 64%),
+    linear-gradient(168deg,#F7F7F5 0%,#F0F0EE 54%,#E9E9E6 100%);
 }
 /* fine grain so far-from-flat surfaces read as material, not gradient wash */
 .screen:after{
@@ -110,19 +112,20 @@ body:has(.screen:target) .screen:target{display:grid}
 .side{
   position:relative;z-index:3;
   display:flex;flex-direction:column;
-  padding:18px 12px 14px;
-  border-right:1px solid rgba(25,26,28,.06);
-  background:rgba(255,255,255,.52);
-  -webkit-backdrop-filter:blur(24px) saturate(180%);
-  backdrop-filter:blur(24px) saturate(180%);
-  box-shadow:inset -1px 0 0 rgba(255,255,255,.6);
+  padding:16px 12px 14px;
+  border-right:1px solid rgba(22,24,28,.07);
+  background:linear-gradient(180deg,rgba(255,255,255,.42),rgba(248,248,246,.3));
+  -webkit-backdrop-filter:blur(30px) saturate(200%);
+  backdrop-filter:blur(30px) saturate(200%);
+  box-shadow:inset -1px 0 0 rgba(255,255,255,.65),inset 0 1px 0 rgba(255,255,255,.8);
 }
 .brand{display:flex;align-items:center;gap:10px;height:36px;padding:0 8px}
 .brand-mark{
-  width:28px;height:28px;border-radius:8px;flex:none;
+  width:28px;height:28px;border-radius:7px;flex:none;
   display:grid;place-items:center;
-  background:linear-gradient(180deg,#2653E8,#173FC4);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 1px 2px rgba(18,53,159,.4);
+  background:linear-gradient(180deg,#1C74EC,#0A5ED4);
+  border:1px solid #0A56C4;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.26),0 1px 1.5px rgba(9,60,140,.32);
   color:#fff;
 }
 .brand-name{font-size:14px;font-weight:600;letter-spacing:.14em;color:var(--ink)}
@@ -166,12 +169,12 @@ body:has(.screen:target) .screen:target{display:grid}
 .topbar{
   height:var(--h-topbar);flex:none;
   display:flex;align-items:center;gap:16px;
-  padding:0 28px 0 24px;
-  border-bottom:1px solid rgba(25,26,28,.07);
-  background:rgba(250,250,248,.6);
-  -webkit-backdrop-filter:blur(20px) saturate(170%);
-  backdrop-filter:blur(20px) saturate(170%);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.7);
+  padding:0 26px 0 24px;
+  border-bottom:1px solid rgba(22,24,28,.07);
+  background:linear-gradient(180deg,rgba(252,252,250,.5),rgba(247,247,245,.36));
+  -webkit-backdrop-filter:blur(28px) saturate(195%);
+  backdrop-filter:blur(28px) saturate(195%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.8);
 }
 .crumbs{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-4)}
 .crumbs a{color:var(--ink-3)}
@@ -180,11 +183,11 @@ body:has(.screen:target) .screen:target{display:grid}
 .crumbs .here{color:var(--ink);font-weight:500}
 .topbar .spacer{flex:1}
 .search{
-  position:relative;width:280px;
-  display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;
-  border:1px solid rgba(25,26,28,.09);border-radius:7px;
-  background:rgba(255,255,255,.72);color:var(--ink-4);
-  box-shadow:inset 0 1px 1px rgba(25,26,28,.03);
+  position:relative;width:272px;
+  display:flex;align-items:center;gap:8px;height:30px;padding:0 9px;
+  border:1px solid rgba(22,24,28,.09);border-radius:6px;
+  background:rgba(255,255,255,.55);color:var(--ink-4);
+  box-shadow:inset 0 1px 1px rgba(22,24,28,.03);
 }
 .search input{flex:1;min-width:0;border:0;background:none;font-size:12.5px;color:var(--ink)}
 .search input::placeholder{color:var(--ink-4)}
@@ -214,15 +217,15 @@ body:has(.screen:target) .screen:target{display:grid}
   overflow:hidden;
 }
 .page-head{display:flex;align-items:flex-end;gap:16px;flex:none}
-.page-head h1{font-size:21px;line-height:1.2;font-weight:600;letter-spacing:-.01em}
+.page-head h1{font-size:20px;line-height:1.2;font-weight:600;letter-spacing:-.012em}
 .page-head .sub{font-size:12px;color:var(--ink-4);margin-top:5px}
 .page-head .actions{margin-left:auto;display:flex;align-items:center;gap:8px}
 
 .card{
   position:relative;
   background:var(--surface);
-  border:1px solid rgba(25,26,28,.075);
-  border-radius:12px;
+  border:1px solid rgba(22,24,28,.07);
+  border-radius:10px;
   box-shadow:var(--s1);
   min-width:0;
 }
@@ -231,7 +234,7 @@ body:has(.screen:target) .screen:target{display:grid}
   height:46px;padding:0 16px;
   border-bottom:1px solid var(--line-soft);
 }
-.card-head h2{font-size:13px;font-weight:600;letter-spacing:.005em}
+.card-head h2{font-size:13.5px;font-weight:600;letter-spacing:.005em}
 .card-head .hint{font-size:11.5px;color:var(--ink-4)}
 .card-head .right{margin-left:auto;display:flex;align-items:center;gap:6px}
 .card-body{padding:16px}
@@ -246,68 +249,97 @@ body:has(.screen:target) .screen:target{display:grid}
    ============================================================ */
 .btn{
   display:inline-flex;align-items:center;justify-content:center;gap:6px;
-  height:var(--h-ctl);padding:0 13px;
-  border-radius:7px;
-  border:1px solid rgba(25,26,28,.12);
-  background:#fff;
+  height:var(--h-ctl);padding:0 12px;
+  border-radius:6px;
+  border:1px solid rgba(22,24,28,.12);
+  background:linear-gradient(180deg,rgba(255,255,255,.97),rgba(247,247,245,.93));
   color:var(--ink-2);
-  font-size:12.5px;font-weight:500;white-space:nowrap;
-  box-shadow:inset 0 1px 0 #fff,0 1px 1px rgba(22,24,28,.05),0 1px 2px rgba(22,24,28,.04);
-  transition:background .15s var(--ease),border-color .15s var(--ease),box-shadow .15s var(--ease),transform .1s var(--ease),color .15s var(--ease);
+  font-size:13px;font-weight:500;white-space:nowrap;
+  box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(22,24,28,.03),0 1px 1.5px rgba(20,22,26,.07);
+  transition:background .16s var(--ease),border-color .16s var(--ease),box-shadow .18s var(--ease),transform .12s var(--ease),color .16s var(--ease);
 }
-.btn svg{width:15px;height:15px}
-.btn:hover{background:#FCFCFB;border-color:rgba(25,26,28,.2);box-shadow:inset 0 1px 0 #fff,0 2px 4px rgba(22,24,28,.07)}
-.btn:active{transform:translateY(.5px);background:#F4F4F1;box-shadow:inset 0 1px 2px rgba(22,24,28,.10)}
+.btn svg,.btn .ico{font-size:15px}
+.btn:hover{
+  background:linear-gradient(180deg,#fff,#FAFAF8);
+  border-color:rgba(22,24,28,.2);
+  transform:translateY(-1px);
+  box-shadow:inset 0 1px 0 #fff,0 3px 8px -2px rgba(20,22,26,.14);
+}
+.btn:active{
+  transform:translateY(0) scale(.98);
+  background:#F1F1EF;
+  box-shadow:inset 0 1.5px 2px rgba(20,22,26,.13);
+}
 
 .btn--primary{
-  border-color:#163FB8;
-  background:linear-gradient(180deg,#2A58E8,#1B4BE0);
+  border-color:#0A56C4;
+  background:linear-gradient(180deg,#1C74EC 0%,#0B66E0 52%,#0A5ED4 100%);
   color:#fff;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(1,15,60,.28),0 1px 2px rgba(22,24,28,.14);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.26),inset 0 -1px 0 rgba(4,32,80,.28),0 1px 1.5px rgba(9,60,140,.34);
 }
-.btn--primary:hover{background:linear-gradient(180deg,#2E5CEC,#1746D8);box-shadow:inset 0 1px 0 rgba(255,255,255,.24),inset 0 -1px 0 rgba(1,15,60,.3),0 2px 6px rgba(22,24,28,.18)}
-.btn--primary:active{background:#1A44D0;box-shadow:inset 0 2px 3px rgba(1,15,60,.3)}
-.btn--primary.is-hover{border-color:#12389F;background:linear-gradient(180deg,#2F5EEE,#1A47DA);box-shadow:inset 0 1px 0 rgba(255,255,255,.26),inset 0 -1px 0 rgba(1,15,60,.3),0 2px 6px rgba(22,24,28,.16)}
-.btn--primary.is-active{background:#1A44D0;box-shadow:inset 0 2px 4px rgba(1,15,60,.34)}
+.btn--primary:hover{
+  background:linear-gradient(180deg,#2279F0 0%,#0E6AE6 52%,#0A61D8 100%);
+  border-color:#0A56C4;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.3),inset 0 -1px 0 rgba(4,32,80,.3),0 3px 8px -2px rgba(9,60,140,.42);
+}
+.btn--primary:active{
+  transform:translateY(0) scale(.98);
+  background:#0A5ED4;
+  box-shadow:inset 0 2px 3px rgba(4,26,64,.34);
+}
 
 .btn--ghost{border-color:transparent;background:transparent;box-shadow:none;color:var(--ink-3)}
-.btn--ghost:hover{background:rgba(25,26,28,.05);color:var(--ink);box-shadow:none;border-color:transparent}
-.btn--ghost:active{background:rgba(25,26,28,.08);box-shadow:none}
+.btn--ghost:hover{background:rgba(22,24,28,.05);color:var(--ink);box-shadow:none;border-color:transparent;transform:none}
+.btn--ghost:active{background:rgba(22,24,28,.08);box-shadow:none;transform:scale(.98)}
 
-.btn--outline{border-color:var(--accent-line);background:var(--accent-tint);color:var(--accent-ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.7)}
-.btn--outline:hover{background:#E3EAFB;border-color:rgba(27,75,224,.34)}
+.btn--outline{border-color:var(--accent-line);background:rgba(11,102,224,.07);color:var(--accent-ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 1px 1.5px rgba(20,22,26,.04)}
+.btn--outline:hover{background:rgba(11,102,224,.11);border-color:rgba(11,102,224,.3)}
 
-.btn--danger{color:var(--danger);border-color:rgba(196,64,47,.22);background:#fff}
-.btn--danger:hover{background:var(--danger-tint);border-color:rgba(196,64,47,.34)}
+.btn--danger{
+  color:var(--danger);border-color:rgba(192,57,43,.22);
+  background:linear-gradient(180deg,rgba(255,255,255,.7),rgba(192,57,43,.07));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 1px 1.5px rgba(20,22,26,.04);
+}
+.btn--danger:hover{background:rgba(192,57,43,.11);border-color:rgba(192,57,43,.32);transform:translateY(-1px)}
 .btn--danger-solid{
-  border-color:#A83425;background:linear-gradient(180deg,#D0503D,#BF3B2B);color:#fff;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.2),inset 0 -1px 0 rgba(70,12,6,.28),0 1px 2px rgba(22,24,28,.14);
+  border-color:#A22F23;color:#fff;
+  background:linear-gradient(180deg,#C94636,#B7382A);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.2),inset 0 -1px 0 rgba(80,14,8,.28),0 1px 1.5px rgba(90,20,14,.3);
 }
 
 .btn--pill{border-radius:99px;padding:0 15px}
 
+.btn:focus-visible{outline:2px solid rgba(11,102,224,.45);outline-offset:2px}
 .btn[disabled],.btn.is-disabled{
-  cursor:not-allowed;color:#B4B6BB;background:#F7F7F4;border-color:rgba(25,26,28,.08);
-  box-shadow:none;
+  cursor:not-allowed;color:#B0B3B8;background:#F5F5F3;border-color:rgba(22,24,28,.07);
+  box-shadow:none;transform:none;
 }
 .btn--primary[disabled]{
-  background:#EDF0F7;border-color:#DDE2EF;color:#9AA3B8;
+  background:#E8ECF4;border-color:#DDE3EF;color:#98A2B6;
   box-shadow:none;
 }
-.btn.is-hover{background:#FCFCFB;border-color:rgba(25,26,28,.2);box-shadow:inset 0 1px 0 #fff,0 2px 4px rgba(22,24,28,.07)}
-.btn.is-active{transform:translateY(.5px);background:#F4F4F1;box-shadow:inset 0 1px 2px rgba(22,24,28,.12)}
-
-.btn.btn--primary.is-hover{
-  border-color:#12389F;
-  background:linear-gradient(180deg,#2F5EEE,#1A47DA);
-  color:#fff;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.26),inset 0 -1px 0 rgba(1,15,60,.3),0 2px 6px rgba(22,24,28,.16);
+.btn.is-hover{
+  background:linear-gradient(180deg,#fff,#FAFAF8);border-color:rgba(22,24,28,.2);
+  transform:translateY(-1px);
+  box-shadow:inset 0 1px 0 #fff,0 3px 8px -2px rgba(20,22,26,.14);
 }
-.btn--sm{height:28px;padding:0 10px;font-size:12px;border-radius:6px}
-.btn--sm svg{width:14px;height:14px}
-.btn--xs{height:24px;padding:0 8px;font-size:11.5px;border-radius:5px;gap:4px}
-.btn--xs svg{width:13px;height:13px}
-.btn--icon{width:var(--h-ctl);padding:0}
+.btn.is-active{
+  transform:scale(.98);background:#F1F1EF;
+  box-shadow:inset 0 1.5px 2px rgba(20,22,26,.13);
+}
+.btn.btn--primary.is-hover{
+  background:linear-gradient(180deg,#2279F0 0%,#0E6AE6 52%,#0A61D8 100%);
+  border-color:#0A56C4;color:#fff;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.3),inset 0 -1px 0 rgba(4,32,80,.3),0 3px 8px -2px rgba(9,60,140,.42);
+}
+
+.btn--sm{height:28px;padding:0 10px;font-size:12.5px;border-radius:6px}
+.btn--sm .ico{font-size:14px}
+.btn--xs{height:24px;padding:0 8px;font-size:12px;border-radius:5px;gap:4px}
+.btn--xs .ico{font-size:13px}
+.btn--icon{width:32px;padding:0}
+.btn--sm.btn--icon{width:28px}
+.btn--xs.btn--icon{width:24px}
 .btn--block{width:100%}
 
 /* loading */
@@ -413,6 +445,7 @@ textarea.area::placeholder{color:var(--ink-4)}
 
 /* slider */
 .slider{position:relative;height:22px;margin-top:24px;display:flex;align-items:center}
+.slider--tight{margin-top:10px}
 .slider .rail{position:absolute;left:0;right:0;height:4px;border-radius:99px;background:#E2E1DC;box-shadow:inset 0 1px 1px rgba(22,24,28,.06)}
 .slider .fill{position:absolute;left:0;width:62%;height:4px;border-radius:99px;background:var(--accent)}
 .slider .knob{
@@ -446,7 +479,7 @@ textarea.area::placeholder{color:var(--ink-4)}
 }
 .thumb svg{width:100%;height:100%}
 .thumb .rm{
-  position:absolute;top:3px;right:3px;width:16px;height:16px;border-radius:99px;
+  position:absolute;top:3px;right:3px;width:14px;height:14px;border-radius:99px;
   background:rgba(20,22,26,.62);color:#fff;display:grid;place-items:center;
   -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);
 }
@@ -454,8 +487,15 @@ textarea.area::placeholder{color:var(--ink-4)}
 
 /* segmented control */
 .seg{
-  display:inline-flex;align-items:center;gap:2px;padding:2px;
-  background:#ECEBE7;border-radius:8px;box-shadow:inset 0 1px 2px rgba(22,24,28,.06);
+  position:relative;display:inline-flex;align-items:center;gap:2px;padding:2px;
+  background:rgba(22,24,28,.05);border-radius:7px;box-shadow:inset 0 1px 2px rgba(22,24,28,.06);
+}
+.seg-thumb{
+  position:absolute;top:2px;bottom:2px;left:2px;width:36px;border-radius:5px;
+  background:linear-gradient(180deg,#fff,#FBFBF9);
+  box-shadow:0 1px 2px rgba(20,22,26,.16),inset 0 1px 0 #fff;
+  transition:left .26s var(--spring),width .26s var(--spring);
+  pointer-events:none;z-index:0;
 }
 .seg button{
   height:26px;padding:0 11px;border-radius:6px;font-size:12px;color:var(--ink-3);
@@ -463,10 +503,12 @@ textarea.area::placeholder{color:var(--ink-4)}
   transition:all .15s var(--ease);
 }
 .seg button:hover{color:var(--ink)}
+.seg button{position:relative;z-index:1;background:none}
 .seg button.on{
   background:#fff;color:var(--ink);font-weight:500;
   box-shadow:0 1px 2px rgba(22,24,28,.14),inset 0 1px 0 #fff;
 }
+.seg[data-slide] button.on{background:transparent;box-shadow:none}
 .seg button .n{font-size:10.5px;color:var(--ink-4);font-variant-numeric:tabular-nums}
 .seg button.on .n{color:var(--accent)}
 .seg--line{background:none;box-shadow:none;padding:0;gap:18px;border-bottom:1px solid var(--line)}
@@ -480,39 +522,39 @@ textarea.area::placeholder{color:var(--ink-4)}
   height:20px;padding:0 6px;border-radius:4px;
   font-size:11px;font-weight:500;letter-spacing:.01em;
   background:var(--surface-3);color:var(--ink-3);
-  border:1px solid rgba(25,26,28,.05);
+  border:1px solid rgba(22,24,28,.05);
 }
-.tag .dot{width:5px;height:5px;border-radius:99px;background:currentColor}
-.tag--ok{background:var(--ok-tint);color:var(--ok);border-color:rgba(28,122,78,.12)}
-.tag--warn{background:var(--warn-tint);color:var(--warn);border-color:rgba(154,101,18,.14)}
-.tag--danger{background:var(--danger-tint);color:var(--danger);border-color:rgba(196,64,47,.12)}
-.tag--accent{background:var(--accent-tint);color:var(--accent-ink);border-color:rgba(27,75,224,.12)}
-.tag--line{background:#fff;border-color:var(--line-2);color:var(--ink-3)}
+.tag .dot{width:5px;height:5px;border-radius:99px;background:currentColor;opacity:.85}
+.tag--ok{background:var(--ok-tint);color:var(--ok);border-color:rgba(29,122,75,.14)}
+.tag--warn{background:var(--warn-tint);color:var(--warn);border-color:rgba(138,90,18,.16)}
+.tag--danger{background:var(--danger-tint);color:var(--danger);border-color:rgba(192,57,43,.16)}
+.tag--accent{background:var(--accent-tint);color:var(--accent-ink);border-color:rgba(11,102,224,.16)}
+.tag--line{background:transparent;border-color:var(--line-2);color:var(--ink-3)}
 .tag--pill{border-radius:99px;padding:0 8px}
 
 /* avatars */
 .avatars{display:flex;align-items:center}
 .av{
-  width:28px;height:28px;border-radius:99px;flex:none;
+  width:26px;height:26px;border-radius:99px;flex:none;
   display:grid;place-items:center;
-  font-size:11px;font-weight:600;letter-spacing:.02em;
-  color:#fff;border:2px solid #fff;
-  box-shadow:0 1px 2px rgba(22,24,28,.16);
-  background:#8A8F98;
+  font-size:11px;font-weight:500;letter-spacing:.02em;
+  color:rgba(255,255,255,.95);border:1.5px solid #fff;
+  box-shadow:0 1px 2px rgba(22,24,28,.14);
+  background:#5A5F66;
 }
-.avatars .av + .av{margin-left:-8px}
-.av--lg{width:34px;height:34px;font-size:12px}
+.avatars .av + .av{margin-left:-7px}
+.av--lg{width:32px;height:32px;font-size:12px}
 .av--sm{width:22px;height:22px;font-size:10px;border-width:1.5px}
-.av--a{background:linear-gradient(160deg,#3B4A62,#28313F)}
-.av--b{background:linear-gradient(160deg,#6B5A46,#4D3F2E)}
-.av--c{background:linear-gradient(160deg,#2F5B4C,#204236)}
-.av--d{background:linear-gradient(160deg,#6A4A52,#4C3339)}
-.av--e{background:linear-gradient(160deg,#4E5670,#353B4E)}
-.av--more{background:#F1F0EC;color:var(--ink-3);font-weight:600;border:2px solid #fff}
+.av--a{background:linear-gradient(160deg,#4C5158,#2B2F34)}
+.av--b{background:linear-gradient(160deg,#565B63,#353A41)}
+.av--c{background:linear-gradient(160deg,#414951,#242A31)}
+.av--d{background:linear-gradient(160deg,#5B5852,#393630)}
+.av--e{background:linear-gradient(160deg,#474B52,#282C32)}
+.av--more{background:#F1F1EF;color:var(--ink-3);font-weight:600;border:1.5px solid #fff;box-shadow:none}
 
 /* progress */
 .bar{height:6px;border-radius:99px;background:#ECEBE7;overflow:hidden}
-.bar > i{display:block;height:100%;border-radius:99px;background:#B4B6BB;transition:width .4s var(--ease)}
+.bar > i{display:block;height:100%;border-radius:99px;background:rgba(22,24,28,.42);transition:width .5s var(--ease)}
 .bar--accent > i{background:var(--accent)}
 .bar--ok > i{background:var(--ok)}
 .bar--warn > i{background:#C08A2C}
@@ -524,15 +566,15 @@ textarea.area::placeholder{color:var(--ink-4)}
    Table
    ============================================================ */
 .tbl-wrap{overflow:hidden;border-radius:0 0 var(--r-lg) var(--r-lg)}
-.tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px;table-layout:fixed}
+.tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fixed}
 .tbl th{
   height:38px;padding:0 12px;text-align:left;white-space:nowrap;
-  font-size:11.5px;font-weight:500;color:var(--ink-3);letter-spacing:.02em;
+  font-size:12px;font-weight:500;color:var(--ink-3);letter-spacing:.02em;
   background:var(--surface-2);
   border-bottom:1px solid var(--line-soft);
 }
 .tbl td{
-  height:50px;padding:0 12px;
+  height:46px;padding:0 12px;
   border-bottom:1px solid var(--line-soft);
   color:var(--ink-2);vertical-align:middle;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
@@ -592,11 +634,11 @@ textarea.area::placeholder{color:var(--ink-4)}
 .menu{
   position:absolute;z-index:40;min-width:186px;padding:5px;
   border-radius:10px;
-  background:rgba(255,255,255,.82);
-  -webkit-backdrop-filter:blur(28px) saturate(190%);
-  backdrop-filter:blur(28px) saturate(190%);
-  border:1px solid rgba(255,255,255,.7);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 10px 24px -8px rgba(22,24,28,.24),0 3px 8px rgba(22,24,28,.08);
+  background:linear-gradient(180deg,rgba(253,253,251,.76),rgba(250,250,248,.64));
+  -webkit-backdrop-filter:blur(28px) saturate(195%);
+  backdrop-filter:blur(28px) saturate(195%);
+  border:1px solid rgba(255,255,255,.72);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.96),inset 0 0 0 1px rgba(255,255,255,.16),0 12px 28px -10px rgba(20,22,26,.26),0 2px 6px rgba(20,22,26,.07);
 }
 .menu-item{
   display:flex;align-items:center;gap:9px;height:31px;padding:0 9px;border-radius:6px;
@@ -612,15 +654,16 @@ textarea.area::placeholder{color:var(--ink-4)}
 
 .tip{
   position:absolute;z-index:50;
-  background:rgba(24,26,30,.92);
-  color:#F4F4F2;font-size:11.5px;line-height:1.4;
+  background:rgba(24,26,30,.8);
+  color:#F5F5F3;font-size:12px;line-height:1.4;
   padding:6px 9px;border-radius:6px;white-space:nowrap;
-  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
-  box-shadow:0 6px 18px -6px rgba(22,24,28,.4),inset 0 1px 0 rgba(255,255,255,.12);
+  -webkit-backdrop-filter:blur(20px) saturate(160%);
+  backdrop-filter:blur(20px) saturate(160%);
+  box-shadow:0 8px 22px -8px rgba(20,22,26,.45),inset 0 1px 0 rgba(255,255,255,.14),inset 0 0 0 1px rgba(255,255,255,.06);
 }
 .tip:after{
   content:"";position:absolute;left:50%;bottom:-4px;margin-left:-4px;
-  width:8px;height:8px;background:rgba(24,26,30,.92);transform:rotate(45deg);
+  width:8px;height:8px;background:rgba(24,26,30,.8);transform:rotate(45deg);
   border-radius:1px;
 }
 .tip--down:after{bottom:auto;top:-4px}
@@ -631,11 +674,11 @@ textarea.area::placeholder{color:var(--ink-4)}
   display:flex;align-items:flex-start;gap:10px;
   width:320px;padding:11px 12px;
   border-radius:11px;overflow:hidden;
-  background:rgba(255,255,255,.8);
-  -webkit-backdrop-filter:blur(32px) saturate(190%);
-  backdrop-filter:blur(32px) saturate(190%);
+  background:linear-gradient(180deg,rgba(253,253,251,.78),rgba(250,250,248,.66));
+  -webkit-backdrop-filter:blur(30px) saturate(195%);
+  backdrop-filter:blur(30px) saturate(195%);
   border:1px solid rgba(255,255,255,.75);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 18px 40px -14px rgba(22,24,28,.3),0 4px 10px rgba(22,24,28,.08);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.96),inset 0 0 0 1px rgba(255,255,255,.14),0 20px 44px -16px rgba(20,22,26,.3),0 3px 8px rgba(20,22,26,.07);
 }
 .toast .ic{width:26px;height:26px;border-radius:99px;flex:none;display:grid;place-items:center;background:var(--ok-tint);color:var(--ok)}
 .toast .ic svg{width:14px;height:14px}
@@ -649,13 +692,13 @@ textarea.area::placeholder{color:var(--ink-4)}
   display:flex;align-items:flex-start;gap:9px;
   padding:9px 12px;border-radius:8px;font-size:12.5px;
   background:var(--accent-tint);color:var(--accent-ink);
-  border:1px solid rgba(27,75,224,.14);
+  border:1px solid rgba(11,102,224,.14);
 }
 .alert svg{width:15px;height:15px;flex:none;margin-top:1px}
 .alert .close{margin-left:auto;color:currentColor;opacity:.6}
-.alert--warn{background:var(--warn-tint);color:var(--warn);border-color:rgba(154,101,18,.16)}
-.alert--ok{background:var(--ok-tint);color:var(--ok);border-color:rgba(28,122,78,.14)}
-.alert--danger{background:var(--danger-tint);color:var(--danger);border-color:rgba(196,64,47,.14)}
+.alert--warn{background:var(--warn-tint);color:var(--warn);border-color:rgba(138,90,18,.16)}
+.alert--ok{background:var(--ok-tint);color:var(--ok);border-color:rgba(29,122,75,.14)}
+.alert--danger{background:var(--danger-tint);color:var(--danger);border-color:rgba(192,57,43,.14)}
 .alert b{font-weight:600}
 .alert a{text-decoration:underline;text-underline-offset:2px}
 
@@ -682,14 +725,14 @@ textarea.area::placeholder{color:var(--ink-4)}
 .dialog{
   position:relative;z-index:31;width:540px;
   border-radius:16px;overflow:hidden;
-  background:linear-gradient(178deg,rgba(255,255,255,.64),rgba(250,250,247,.5));
+  background:linear-gradient(178deg,rgba(253,253,251,.66),rgba(248,248,246,.52));
 }
 .dialog.glass{
-  -webkit-backdrop-filter:blur(26px) saturate(190%);backdrop-filter:blur(26px) saturate(190%);
+  -webkit-backdrop-filter:blur(30px) saturate(195%);backdrop-filter:blur(30px) saturate(195%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.96),inset 0 0 0 1px rgba(255,255,255,.2),0 34px 70px -24px rgba(22,24,28,.34),0 8px 20px -12px rgba(22,24,28,.18);
 }
 .dialog .d-head{padding:20px 22px 0;display:flex;align-items:flex-start;gap:12px}
-.dialog .d-head h3{font-size:16px;font-weight:600;letter-spacing:-.01em}
+.dialog .d-head h3{font-size:15px;font-weight:600;letter-spacing:-.01em}
 .dialog .d-head p{font-size:12px;color:var(--ink-3);margin-top:4px}
 .dialog .d-head .x{margin-left:auto;color:var(--ink-4);width:26px;height:26px;display:grid;place-items:center;border-radius:6px}
 .dialog .d-head .x:hover{background:rgba(25,26,28,.06)}
@@ -707,10 +750,10 @@ textarea.area::placeholder{color:var(--ink-4)}
   position:absolute;top:0;right:0;bottom:0;z-index:31;width:432px;
   display:flex;flex-direction:column;
   border-left:1px solid rgba(255,255,255,.7);
-  background:linear-gradient(180deg,rgba(255,255,255,.58),rgba(250,250,247,.46));
-  -webkit-backdrop-filter:blur(20px) saturate(200%);
-  backdrop-filter:blur(20px) saturate(200%);
-  box-shadow:inset 1px 0 0 rgba(255,255,255,.92),inset 0 1px 0 rgba(255,255,255,.8),-1px 0 0 rgba(255,255,255,.5),-34px 0 80px -30px rgba(22,24,28,.36);
+  background:linear-gradient(180deg,rgba(253,253,251,.6),rgba(248,248,246,.46));
+  -webkit-backdrop-filter:blur(30px) saturate(195%);
+  backdrop-filter:blur(30px) saturate(195%);
+  box-shadow:inset 1px 0 0 rgba(255,255,255,.9),inset 0 1px 0 rgba(255,255,255,.75),inset 0 0 0 1px rgba(255,255,255,.1),-36px 0 80px -30px rgba(20,22,26,.3);
 }
 .drawer:before{
   content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
@@ -718,7 +761,7 @@ textarea.area::placeholder{color:var(--ink-4)}
 }
 .drawer .dr-head{padding:18px 20px 14px;border-bottom:1px solid rgba(25,26,28,.07);position:relative;z-index:1}
 .drawer .dr-head .eyebrow{font-size:10.5px;letter-spacing:.1em;color:var(--ink-4);text-transform:uppercase}
-.drawer .dr-head h3{font-size:17px;font-weight:600;margin-top:3px;display:flex;align-items:center;gap:8px}
+.drawer .dr-head h3{font-size:15px;font-weight:600;margin-top:4px;display:flex;align-items:center;gap:8px}
 .drawer .dr-body{flex:1;min-height:0;padding:16px 20px;display:flex;flex-direction:column;gap:16px;position:relative;z-index:1;overflow:hidden}
 .drawer .dr-foot{
   padding:14px 20px;border-top:1px solid rgba(25,26,28,.07);
@@ -761,10 +804,10 @@ textarea.area::placeholder{color:var(--ink-4)}
 .collapse-h .chev{margin-left:auto;color:var(--ink-4);transition:transform .2s var(--ease)}
 .collapse.open .collapse-h .chev{transform:rotate(180deg)}
 .collapse-h .badge{font-size:10.5px;color:var(--ink-4);background:var(--surface-3);padding:1px 6px;border-radius:4px}
-.collapse-b{padding:12px;border-top:1px solid var(--line-soft);display:flex;flex-direction:column;gap:12px}
+.collapse-b{padding:12px 12px 14px;border-top:1px solid var(--line-soft);display:flex;flex-direction:column;gap:12px}
 
 /* carousel */
-.carousel{position:relative;height:186px;border-radius:10px;overflow:hidden;background:#EFEDE6;border:1px solid rgba(25,26,28,.07)}
+.carousel{position:relative;height:186px;border-radius:9px;overflow:hidden;background:linear-gradient(160deg,#F4F4F1,#ECECE8);border:1px solid rgba(22,24,28,.06)}
 .carousel .slide{position:absolute;inset:0;padding:18px 20px 42px;display:flex;flex-direction:column;justify-content:space-between}
 .carousel .dots{position:absolute;left:20px;bottom:17px;display:flex;gap:5px}
 .carousel .dots i{width:5px;height:5px;border-radius:99px;background:rgba(25,26,28,.22)}
@@ -777,6 +820,19 @@ textarea.area::placeholder{color:var(--ink-4)}
   box-shadow:0 1px 2px rgba(22,24,28,.12);
 }
 .carousel .arrows svg{width:14px;height:14px}
+/* motion */
+@keyframes sheetIn{0%{transform:translateX(26px);opacity:0}58%{transform:translateX(-5px);opacity:1}78%{transform:translateX(2px)}100%{transform:translateX(0)}}
+@keyframes dialogIn{0%{transform:translateY(14px) scale(.975);opacity:0}62%{transform:translateY(-2px) scale(1.003);opacity:1}100%{transform:none}}
+@keyframes toastIn{0%{transform:translateY(12px);opacity:0}100%{transform:translateY(0);opacity:1}}
+@keyframes menuIn{0%{opacity:0;transform:translateY(-4px) scale(.982)}100%{opacity:1;transform:none}}
+@keyframes scrimIn{from{opacity:0}to{opacity:1}}
+.drawer.enter{animation:sheetIn .54s var(--spring) both}
+.dialog.enter{animation:dialogIn .48s var(--spring) both}
+.toast.enter{animation:toastIn .34s var(--ease) both}
+.menu.enter{animation:menuIn .18s var(--ease) both}
+.scrim.enter{animation:scrimIn .26s var(--ease) both}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
 /* ============================================================
    Scene · overview
    ============================================================ */
@@ -789,7 +845,7 @@ textarea.area::placeholder{color:var(--ink-4)}
 .stat .k{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink-3)}
 .stat .k svg{width:13px;height:13px;color:var(--ink-4)}
 .stat .v{display:flex;align-items:baseline;gap:7px;margin-top:6px}
-.stat .v b{font-size:25px;font-weight:600;letter-spacing:-.02em;line-height:1;font-variant-numeric:tabular-nums}
+.stat .v b{font-size:28px;font-weight:600;letter-spacing:-.024em;line-height:1;font-variant-numeric:tabular-nums}
 .stat .v small{font-size:11.5px;color:var(--ink-4);font-weight:500}
 .stat .v .delta{
   position:absolute;top:12px;right:14px;
@@ -826,14 +882,14 @@ textarea.area::placeholder{color:var(--ink-4)}
 }
 .poster .ring{
   position:absolute;right:-38px;top:-46px;width:190px;height:190px;border-radius:99px;
-  border:1px solid rgba(25,26,28,.14);
+  border:1px solid rgba(22,24,28,.11);
 }
-.poster .ring.two{right:-8px;top:-16px;width:120px;height:120px;border-color:rgba(25,26,28,.09)}
-.poster .eyebrow{font-size:10.5px;letter-spacing:.16em;color:#8A8579;text-transform:uppercase}
-.poster h3{font-size:25px;line-height:1.15;font-weight:600;letter-spacing:-.02em;color:#20211F;margin-top:8px}
-.poster h3 em{font-style:normal;color:#7A5B32}
+.poster .ring.two{right:-8px;top:-16px;width:120px;height:120px;border-color:rgba(22,24,28,.07)}
+.poster .eyebrow{font-size:10.5px;letter-spacing:.16em;color:var(--ink-4);text-transform:uppercase}
+.poster h3{font-size:25px;line-height:1.15;font-weight:600;letter-spacing:-.024em;color:var(--ink);margin-top:8px}
+.poster h3 em{font-style:normal;color:var(--accent-ink)}
 .poster .p-foot{display:flex;align-items:center;gap:10px}
-.poster .p-foot .code{font-family:var(--mono);font-size:10.5px;color:#8A8579;letter-spacing:.08em}
+.poster .p-foot .code{font-family:var(--mono);font-size:10.5px;color:var(--ink-4);letter-spacing:.08em}
 
 /* member rows */
 .members{display:flex;flex-direction:column;gap:2px}
@@ -969,6 +1025,11 @@ textarea.area::placeholder{color:var(--ink-4)}
 .ri-image:before{content:"\ee4b"}
 .ri-shopping-bag-3:before{content:"\f116"}
 .ri-cup:before{content:"\ec06"}
+.ri-printer:before{content:"\f029"}
+.ri-flag:before{content:"\ed3b"}
+.ri-close-circle:before{content:"\eb97"}
+.ri-more-2:before{content:"\ef77"}
+.ri-arrow-down-s:before{content:"\ea4e"}
 </style>
 </head>
 <body>
@@ -1011,7 +1072,9 @@ textarea.area::placeholder{color:var(--ink-4)}
         <input placeholder="搜索订单、客户、商品">
         <kbd>⌘K</kbd>
       </label>
-      <button class="icon-btn"><i class="ico ri-question"></i></button>
+      <button class="icon-btn" style="position:relative"><i class="ico ri-question"></i>
+        <span class="tip tip--down" style="right:-22px;top:36px">帮助中心 · ⌘ /</span>
+      </button>
       <button class="icon-btn"><i class="ico ri-notification-3"></i><span class="dot"></span></button>
       <span class="divider"></span>
       <button class="row" style="gap:7px;padding:3px 4px;border-radius:7px">
@@ -1027,7 +1090,8 @@ textarea.area::placeholder{color:var(--ink-4)}
           <div class="sub">数据截至 12 月 20 日 09:40 · 每 5 分钟更新</div>
         </div>
         <div class="actions">
-          <div class="seg">
+          <div class="seg" data-slide>
+            <span class="seg-thumb"></span>
             <button>日</button><button class="on">周</button><button>月</button>
           </div>
           <button class="btn"><i class="ico ri-calendar"></i>12/14 – 12/20</button>
@@ -1050,7 +1114,7 @@ textarea.area::placeholder{color:var(--ink-4)}
         <div class="stat">
           <div class="k">支付转化率</div>
           <div class="v"><b>4.86</b><small>%</small><span class="delta down"><i class="ico ri-arrow-down"></i>0.3%</span></div>
-          <svg class="spark" viewBox="0 0 88 26" preserveAspectRatio="none"><path d="M1 9l12 3 12-4 12 6 12-2 12 5 12-3 13 6" fill="none" stroke="#C4402F" stroke-width="1.4" stroke-linecap="round"/><path d="M1 9l12 3 12-4 12 6 12-2 12 5 12-3 13 6v10H1z" fill="rgba(196,64,47,.06)"/></svg>
+          <svg class="spark" viewBox="0 0 88 26" preserveAspectRatio="none"><path d="M1 9l12 3 12-4 12 6 12-2 12 5 12-3 13 6" fill="none" stroke="#8E939B" stroke-width="1.4" stroke-linecap="round"/><path d="M1 9l12 3 12-4 12 6 12-2 12 5 12-3 13 6v10H1z" fill="rgba(196,64,47,.06)"/></svg>
         </div>
         <div class="stat">
           <div class="k">活跃客户<i class="ico ri-information"></i></div>
@@ -1163,10 +1227,10 @@ textarea.area::placeholder{color:var(--ink-4)}
             <div class="card-head"><h2>渠道构成</h2><div class="right"><span class="hint">本周</span></div></div>
             <div class="channel">
               <div class="ch"><div class="t">自然搜索<span>38.4%</span><b>¥493,120</b></div><div class="bar bar--accent bar--thin"><i style="width:38.4%"></i></div></div>
-              <div class="ch"><div class="t">小程序<span>27.1%</span><b>¥348,100</b></div><div class="bar bar--accent bar--thin"><i style="width:27.1%;background:#4C6FE0"></i></div></div>
-              <div class="ch"><div class="t">直播<span>18.6%</span><b>¥238,900</b></div><div class="bar bar--accent bar--thin"><i style="width:18.6%;background:#7C8FDC"></i></div></div>
-              <div class="ch"><div class="t">广告投放<span>11.2%</span><b>¥143,860</b></div><div class="bar bar--accent bar--thin"><i style="width:11.2%;background:#A9B5DE"></i></div></div>
-              <div class="ch"><div class="t">线下门店<span>4.7%</span><b>¥60,620</b></div><div class="bar bar--accent bar--thin"><i style="width:4.7%;background:#C9CFE4"></i></div></div>
+              <div class="ch"><div class="t">小程序<span>27.1%</span><b>¥348,100</b></div><div class="bar bar--accent bar--thin"><i style="width:27.1%;background:rgba(11,102,224,.74)"></i></div></div>
+              <div class="ch"><div class="t">直播<span>18.6%</span><b>¥238,900</b></div><div class="bar bar--accent bar--thin"><i style="width:18.6%;background:rgba(11,102,224,.5)"></i></div></div>
+              <div class="ch"><div class="t">广告投放<span>11.2%</span><b>¥143,860</b></div><div class="bar bar--accent bar--thin"><i style="width:11.2%;background:rgba(11,102,224,.32)"></i></div></div>
+              <div class="ch"><div class="t">线下门店<span>4.7%</span><b>¥60,620</b></div><div class="bar bar--accent bar--thin"><i style="width:4.7%;background:rgba(11,102,224,.2)"></i></div></div>
             </div>
           </div>
 
@@ -1196,7 +1260,7 @@ textarea.area::placeholder{color:var(--ink-4)}
               <div class="list-row">
                 <span class="av av--d av--sm">许</span>
                 <div class="t"><b>许南舟 调整了会员日规则</b><span>营销 · 34 分钟前</span></div>
-                <span class="tag tag--accent"><span class="dot"></span>生效中</span>
+                <span class="tag tag--line"><span class="dot"></span>生效中</span>
               </div>
               <div class="list-row">
                 <span class="av av--a av--sm">陈</span>
@@ -1209,11 +1273,7 @@ textarea.area::placeholder{color:var(--ink-4)}
       </div>
     </div>
 
-    <div class="toast" style="right:24px;bottom:22px">
-      <span class="ic"><i class="ico ri-check"></i></span>
-      <div><b>已导出 128 条订单</b><p>文件 QY-1220.csv · 2.4 MB</p></div>
-      <button class="x"><i class="ico ri-close"></i></button>
-    </div>
+    
   </div>
 </section>
 <!-- ============================ SCENE 2 · 订单 ============================ -->
@@ -1296,7 +1356,7 @@ textarea.area::placeholder{color:var(--ink-4)}
                 <span class="num">12/14 – 12/20</span>
               </label>
               <button class="btn btn--ghost" style="margin-left:auto">重置</button>
-              <button class="btn btn--primary">查询</button>
+              <button class="btn">查询</button>
             </div>
           </div>
 
@@ -1346,7 +1406,7 @@ textarea.area::placeholder{color:var(--ink-4)}
                     <th>渠道</th>
                     <th class="c-num"><span class="th-sort">金额<span class="carets"><i></i><i></i></span></span></th>
                     <th>状态</th>
-                    <th>下单时间</th>
+                    <th class="c-num">下单时间</th>
                     <th style="text-align:right">操作</th>
                   </tr>
                 </thead>
@@ -1358,7 +1418,7 @@ textarea.area::placeholder{color:var(--ink-4)}
                     <td>小程序</td>
                     <td class="c-num num">¥1,284.00</td>
                     <td><span class="tag tag--accent"><span class="dot"></span>已发货</span></td>
-                    <td class="num faint">12-20 09:32</td>
+                    <td class="c-num num faint">12-20 09:32</td>
                     <td><div class="acts"><button class="btn btn--ghost btn--xs btn--icon"><i class="ico ri-eye"></i></button><button class="btn btn--ghost btn--xs btn--icon"><i class="ico ri-more-fill"></i></button></div></td>
                   </tr>
                   <tr class="sel">
@@ -1368,7 +1428,7 @@ textarea.area::placeholder{color:var(--ink-4)}
                     <td>直播</td>
                     <td class="c-num num">¥2,160.00</td>
                     <td><span class="tag tag--warn"><span class="dot"></span>待发货</span></td>
-                    <td class="num faint">12-20 09:18</td>
+                    <td class="c-num num faint">12-20 09:18</td>
                     <td><div class="acts"><button class="btn btn--ghost btn--xs btn--icon"><i class="ico ri-eye"></i></button><button class="btn btn--ghost btn--xs btn--icon"><i class="ico ri-more-fill"></i></button></div></td>
                   </tr>
                   <tr>
@@ -1378,7 +1438,7 @@ textarea.area::placeholder{color:var(--ink-4)}
                     <td>自然搜索</td>
                     <td class="c-num num">¥486.00</td>
                     <td><span class="tag tag--ok"><span class="dot"></span>已完成</span></td>
-                    <td class="num faint">12-20 08:56</td>
+                    <td class="c-num num faint">12-20 08:56</td>
                     <td><div class="acts"><button class="btn btn--ghost btn--xs btn--icon"><i class="ico ri-eye"></i></button><button class="btn btn--ghost btn--xs btn--icon"><i class="ico ri-more-fill"></i></button></div></td>
                   </tr>
                   <tr>
@@ -1388,7 +1448,7 @@ textarea.area::placeholder{color:var(--ink-4)}
                     <td>线下门店</td>
                     <td class="c-num num">¥3,280.00</td>
                     <td><span class="tag"><span class="dot"></span>待付款</span></td>
-                    <td class="num faint">12-20 08:41</td>
+                    <td class="c-num num faint">12-20 08:41</td>
                     <td><div class="acts"><button class="btn btn--ghost btn--xs btn--icon"><i class="ico ri-eye"></i></button><button class="btn btn--ghost btn--xs btn--icon"><i class="ico ri-more-fill"></i></button></div></td>
                   </tr>
                   <tr>
@@ -1398,7 +1458,7 @@ textarea.area::placeholder{color:var(--ink-4)}
                     <td>广告投放</td>
                     <td class="c-num num">¥729.00</td>
                     <td><span class="tag tag--ok"><span class="dot"></span>已完成</span></td>
-                    <td class="num faint">12-20 08:12</td>
+                    <td class="c-num num faint">12-20 08:12</td>
                     <td><div class="acts"><button class="btn btn--ghost btn--xs btn--icon"><i class="ico ri-eye"></i></button><button class="btn btn--ghost btn--xs btn--icon"><i class="ico ri-more-fill"></i></button></div></td>
                   </tr>
                   <tr>
@@ -1408,7 +1468,7 @@ textarea.area::placeholder{color:var(--ink-4)}
                     <td>小程序</td>
                     <td class="c-num num">¥158.00</td>
                     <td><span class="tag tag--danger"><span class="dot"></span>已取消</span></td>
-                    <td class="num faint">12-20 07:58</td>
+                    <td class="c-num num faint">12-20 07:58</td>
                     <td><div class="acts"><button class="btn btn--ghost btn--xs btn--icon"><i class="ico ri-eye"></i></button><button class="btn btn--ghost btn--xs btn--icon"><i class="ico ri-more-fill"></i></button></div></td>
                   </tr>
                   <tr>
@@ -1418,7 +1478,7 @@ textarea.area::placeholder{color:var(--ink-4)}
                     <td>直播</td>
                     <td class="c-num num">¥1,046.00</td>
                     <td><span class="tag tag--warn"><span class="dot"></span>待发货</span></td>
-                    <td class="num faint">12-20 07:30</td>
+                    <td class="c-num num faint">12-20 07:30</td>
                     <td><div class="acts"><button class="btn btn--ghost btn--xs btn--icon"><i class="ico ri-eye"></i></button><button class="btn btn--ghost btn--xs btn--icon"><i class="ico ri-more-fill"></i></button></div></td>
                   </tr>
                   <tr>
@@ -1428,7 +1488,7 @@ textarea.area::placeholder{color:var(--ink-4)}
                     <td>自然搜索</td>
                     <td class="c-num num">¥2,480.00</td>
                     <td><span class="tag tag--ok"><span class="dot"></span>已完成</span></td>
-                    <td class="num faint">12-20 06:52</td>
+                    <td class="c-num num faint">12-20 06:52</td>
                     <td><div class="acts"><button class="btn btn--ghost btn--xs btn--icon"><i class="ico ri-eye"></i></button><button class="btn btn--ghost btn--xs btn--icon"><i class="ico ri-more-fill"></i></button></div></td>
                   </tr>
                 </tbody>
@@ -1458,21 +1518,16 @@ textarea.area::placeholder{color:var(--ink-4)}
             <div class="card-head"><h2>订单结构</h2><div class="right"><span class="hint">本周</span></div></div>
             <div class="card-body" style="padding:10px 14px;display:flex;flex-direction:column;gap:7px">
               <div class="row" style="font-size:12px;color:var(--ink-3)"><span>已完成</span><span class="num" style="margin-left:auto;color:var(--ink)">96 · 75%</span></div>
-              <div class="bar bar--thin"><i style="width:75%"></i></div>
+              <div class="bar bar--accent bar--thin"><i style="width:75%"></i></div>
               <div class="row" style="font-size:12px;color:var(--ink-3)"><span>待发货</span><span class="num" style="margin-left:auto;color:var(--ink)">12 · 9%</span></div>
-              <div class="bar bar--warn bar--thin"><i style="width:9%"></i></div>
+              <div class="bar bar--thin"><i style="width:9%;background:rgba(22,24,28,.4)"></i></div>
               <div class="row" style="font-size:12px;color:var(--ink-3)"><span>待付款</span><span class="num" style="margin-left:auto;color:var(--ink)">8 · 6%</span></div>
-              <div class="bar bar--thin"><i style="width:6%;background:#B9BBC0"></i></div>
+              <div class="bar bar--thin"><i style="width:6%;background:rgba(22,24,28,.22)"></i></div>
               <div class="row" style="font-size:12px;color:var(--ink-3)"><span>已取消 / 退款</span><span class="num" style="margin-left:auto;color:var(--ink)">12 · 10%</span></div>
-              <div class="bar bar--thin"><i style="width:10%;background:#C4402F"></i></div>
+              <div class="bar bar--thin"><i style="width:10%;background:rgba(192,57,43,.4)"></i></div>
               <div class="hr" style="margin:2px 0"></div>
               <div class="row"><div><div style="font-size:11px;color:var(--ink-4)">平均客单价</div><div class="num" style="font-size:16px;font-weight:600;letter-spacing:-.01em">¥334.3</div></div>
-                <div style="margin-left:auto;position:relative">
-                  <div style="font-size:11px;color:var(--ink-4)">退款率</div>
-                  <div class="num" style="font-size:16px;font-weight:600;letter-spacing:-.01em;color:var(--ok)">1.2%</div>
-                  <div class="tip tip--right" style="right:2px;bottom:calc(100% + 8px);top:auto">近 30 天退款订单 / 成交订单</div>
-                </div>
-              </div>
+                <div style="margin-left:auto"><div style="font-size:11px;color:var(--ink-4)">退款率</div><div class="num" style="font-size:16px;font-weight:600;letter-spacing:-.02em;color:var(--ok)">1.2%</div></div>
             </div>
           </div>
 
@@ -1555,7 +1610,8 @@ textarea.area::placeholder{color:var(--ink-4)}
           <div class="sub">草稿已自动保存于 09:41 · 保存人 陈映秋</div>
         </div>
         <div class="actions">
-          <div class="seg">
+          <div class="seg" data-slide>
+            <span class="seg-thumb"></span>
             <button class="on">基础信息</button>
             <button>优惠规则</button>
             <button>通知</button>
@@ -1701,11 +1757,10 @@ textarea.area::placeholder{color:var(--ink-4)}
                   </div>
                   <div class="field" style="grid-column:1/-1">
                     <div class="row"><label class="label" style="margin:0">预算消耗预警</label><span class="num" style="margin-left:auto;font-size:11.5px;color:var(--ink-3)">已用 34% · 预警线 62%</span></div>
-                    <div class="slider">
+                    <div class="slider slider--tight">
                       <div class="rail"></div>
                       <div class="fill" style="width:62%"></div>
                       <span class="knob" style="left:62%"></span>
-                      <span class="bubble" style="left:62%">62%</span>
                     </div>
                   </div>
                 </div>
@@ -1835,7 +1890,7 @@ textarea.area::placeholder{color:var(--ink-4)}
         </div>
         <div class="actions">
           <button class="btn"><i class="ico ri-download-2"></i>导出</button>
-          <button class="btn btn--primary"><i class="ico ri-add"></i>创建订单</button>
+          <button class="btn"><i class="ico ri-add"></i>创建订单</button>
         </div>
       </div>
 
@@ -1849,56 +1904,56 @@ textarea.area::placeholder{color:var(--ink-4)}
             <colgroup><col style="width:40px"><col style="width:130px"><col style="width:170px"><col style="width:92px"><col style="width:100px"><col style="width:96px"><col style="width:126px"></colgroup>
             <thead><tr>
               <th class="c-check"><label class="check"><input type="checkbox"><span class="box"><i class="ico ri-check"></i></span></label></th>
-              <th>订单号</th><th>客户</th><th>渠道</th><th class="c-num">金额</th><th>状态</th><th>下单时间</th>
+              <th>订单号</th><th>客户</th><th>渠道</th><th class="c-num">金额</th><th>状态</th><th class="c-num">下单时间</th>
             </tr></thead>
             <tbody>
               <tr class="sel">
                 <td class="c-check"><label class="check"><input type="checkbox" checked><span class="box"><i class="ico ri-check"></i></span></label></td>
                 <td class="mono">#QY-2841</td>
                 <td><div class="who"><span class="av av--a av--sm">陈</span><b>陈映秋</b></div></td>
-                <td>小程序</td><td class="c-num num">¥1,284.00</td><td><span class="tag tag--accent"><span class="dot"></span>已发货</span></td><td class="num faint">12-20 09:32</td>
+                <td>小程序</td><td class="c-num num">¥1,284.00</td><td><span class="tag tag--accent"><span class="dot"></span>已发货</span></td><td class="c-num num faint">12-20 09:32</td>
               </tr>
               <tr>
                 <td class="c-check"><label class="check"><input type="checkbox"><span class="box"><i class="ico ri-check"></i></span></label></td>
                 <td class="mono">#QY-2840</td>
                 <td><div class="who"><span class="av av--b av--sm">林</span><b>林知远</b></div></td>
-                <td>直播</td><td class="c-num num">¥2,160.00</td><td><span class="tag tag--warn"><span class="dot"></span>待发货</span></td><td class="num faint">12-20 09:18</td>
+                <td>直播</td><td class="c-num num">¥2,160.00</td><td><span class="tag tag--warn"><span class="dot"></span>待发货</span></td><td class="c-num num faint">12-20 09:18</td>
               </tr>
               <tr>
                 <td class="c-check"><label class="check"><input type="checkbox"><span class="box"><i class="ico ri-check"></i></span></label></td>
                 <td class="mono">#QY-2839</td>
                 <td><div class="who"><span class="av av--c av--sm">周</span><b>周稚</b></div></td>
-                <td>自然搜索</td><td class="c-num num">¥486.00</td><td><span class="tag tag--ok"><span class="dot"></span>已完成</span></td><td class="num faint">12-20 08:56</td>
+                <td>自然搜索</td><td class="c-num num">¥486.00</td><td><span class="tag tag--ok"><span class="dot"></span>已完成</span></td><td class="c-num num faint">12-20 08:56</td>
               </tr>
               <tr>
                 <td class="c-check"><label class="check"><input type="checkbox"><span class="box"><i class="ico ri-check"></i></span></label></td>
                 <td class="mono">#QY-2838</td>
                 <td><div class="who"><span class="av av--d av--sm">许</span><b>许南舟</b></div></td>
-                <td>线下门店</td><td class="c-num num">¥3,280.00</td><td><span class="tag"><span class="dot"></span>待付款</span></td><td class="num faint">12-20 08:41</td>
+                <td>线下门店</td><td class="c-num num">¥3,280.00</td><td><span class="tag"><span class="dot"></span>待付款</span></td><td class="c-num num faint">12-20 08:41</td>
               </tr>
               <tr>
                 <td class="c-check"><label class="check"><input type="checkbox"><span class="box"><i class="ico ri-check"></i></span></label></td>
                 <td class="mono">#QY-2837</td>
                 <td><div class="who"><span class="av av--e av--sm">高</span><b>高野</b></div></td>
-                <td>广告投放</td><td class="c-num num">¥729.00</td><td><span class="tag tag--ok"><span class="dot"></span>已完成</span></td><td class="num faint">12-20 08:12</td>
+                <td>广告投放</td><td class="c-num num">¥729.00</td><td><span class="tag tag--ok"><span class="dot"></span>已完成</span></td><td class="c-num num faint">12-20 08:12</td>
               </tr>
               <tr>
                 <td class="c-check"><label class="check"><input type="checkbox"><span class="box"><i class="ico ri-check"></i></span></label></td>
                 <td class="mono">#QY-2836</td>
                 <td><div class="who"><span class="av av--b av--sm">沈</span><b>沈节</b></div></td>
-                <td>小程序</td><td class="c-num num">¥158.00</td><td><span class="tag tag--danger"><span class="dot"></span>已取消</span></td><td class="num faint">12-20 07:58</td>
+                <td>小程序</td><td class="c-num num">¥158.00</td><td><span class="tag tag--danger"><span class="dot"></span>已取消</span></td><td class="c-num num faint">12-20 07:58</td>
               </tr>
               <tr>
                 <td class="c-check"><label class="check"><input type="checkbox"><span class="box"><i class="ico ri-check"></i></span></label></td>
                 <td class="mono">#QY-2835</td>
                 <td><div class="who"><span class="av av--c av--sm">陆</span><b>陆见</b></div></td>
-                <td>直播</td><td class="c-num num">¥1,046.00</td><td><span class="tag tag--warn"><span class="dot"></span>待发货</span></td><td class="num faint">12-20 07:30</td>
+                <td>直播</td><td class="c-num num">¥1,046.00</td><td><span class="tag tag--warn"><span class="dot"></span>待发货</span></td><td class="c-num num faint">12-20 07:30</td>
               </tr>
               <tr>
                 <td class="c-check"><label class="check"><input type="checkbox"><span class="box"><i class="ico ri-check"></i></span></label></td>
                 <td class="mono">#QY-2834</td>
                 <td><div class="who"><span class="av av--a av--sm">温</span><b>温叙</b></div></td>
-                <td>自然搜索</td><td class="c-num num">¥2,480.00</td><td><span class="tag tag--ok"><span class="dot"></span>已完成</span></td><td class="num faint">12-20 06:52</td>
+                <td>自然搜索</td><td class="c-num num">¥2,480.00</td><td><span class="tag tag--ok"><span class="dot"></span>已完成</span></td><td class="c-num num faint">12-20 06:52</td>
               </tr>
             </tbody>
           </table>
@@ -1969,30 +2024,28 @@ textarea.area::placeholder{color:var(--ink-4)}
         </div>
       </div>
 
-      <div>
-        <div class="h" style="font-size:11px;letter-spacing:.08em;color:var(--ink-4);text-transform:uppercase;margin-bottom:8px">快捷操作</div>
-        <div class="row" style="gap:7px;flex-wrap:wrap">
-          <div style="position:relative">
-            <button class="btn btn--primary is-hover">确认发货</button>
-            <div class="tip" style="left:50%;transform:translateX(-50%);bottom:calc(100% + 7px);top:auto">⌘ ↵ 同步顺丰单号</div>
-          </div>
-          <button class="btn">打印面单</button>
-          <button class="btn is-active">编辑地址</button>
-          <button class="btn btn--outline">联系客户</button>
-          <button class="btn btn--pill">申请退款</button>
-          <button class="btn btn--primary" disabled>合并发货</button>
-          <button class="btn btn--danger-solid btn--sm">取消订单</button>
-          <button class="btn btn--ghost btn--sm">添加备注</button>
-        </div>
-      </div>
     </div>
 
-    <div class="dr-foot">
-      <button class="btn btn--ghost"><i class="ico ri-link"></i>复制链接</button>
+    <div class="dr-foot" style="position:relative">
+      <button class="btn btn--ghost"><i class="ico ri-more-2"></i>更多<i class="ico ri-arrow-down-s"></i></button>
+      <div class="menu" style="left:14px;bottom:calc(100% + 8px);top:auto;min-width:196px">
+        <div class="menu-item"><i class="ico ri-printer"></i>打印面单</div>
+        <div class="menu-item"><i class="ico ri-file-copy-2"></i>复制订单号</div>
+        <div class="menu-item"><i class="ico ri-flag"></i>标记异常</div>
+        <div class="menu-sep"></div>
+        <div class="menu-item danger"><i class="ico ri-close-circle"></i>取消订单</div>
+      </div>
       <button class="btn" style="margin-left:auto">关闭</button>
       <button class="btn btn--primary">保存并发货</button>
     </div>
   </aside>
+
+  <div class="toast" style="left:24px;bottom:22px">
+      <span class="ic"><i class="ico ri-check"></i></span>
+      <div><b>已导出 128 条订单</b><p>文件 QY-1220.csv · 2.4 MB</p></div>
+      <button class="x"><i class="ico ri-close"></i></button>
+    </div>
+</section>
 </section>
 <!-- ============================ SCENE 5 · 对话框 ============================ -->
 <section class="screen" id="dialog">
@@ -2048,7 +2101,7 @@ textarea.area::placeholder{color:var(--ink-4)}
         </div>
         <div class="actions">
           <button class="btn"><i class="ico ri-link"></i>邀请链接</button>
-          <button class="btn btn--primary"><i class="ico ri-add"></i>新增成员</button>
+          <button class="btn"><i class="ico ri-add"></i>新增成员</button>
         </div>
       </div>
 
@@ -2104,7 +2157,7 @@ textarea.area::placeholder{color:var(--ink-4)}
         </div>
 
         <div class="perms" style="position:relative">
-          <div class="tip tip--right tip--down" style="right:8px;top:22px">决定成员可见的门店与订单范围</div>
+          
           <div class="perm-row head">
             <span>模块权限</span>
             <span class="c">查看</span>
@@ -2163,7 +2216,7 @@ textarea.area::placeholder{color:var(--ink-4)}
       <div class="d-foot">
         <span class="left">上次修改 12-18 16:20 · 陈映秋</span>
         <button class="btn">取消</button>
-        <button class="btn">另存为角色</button>
+        <button class="btn btn--ghost"><i class="ico ri-more-2"></i>更多</button>
         <button class="btn btn--primary">保存变更</button>
       </div>
     </div>
@@ -2174,15 +2227,29 @@ textarea.area::placeholder{color:var(--ink-4)}
 
 <script>
 (function(){
-  /* open a single scene directly: index.html#orders */
-  if(location.hash.length > 1){
-    var el = document.getElementById(location.hash.slice(1));
-    if(el){
-      document.querySelectorAll('.screen').forEach(function(s){ s.classList.remove('on'); });
-      el.classList.add('on');
-      window.scrollTo(0,0);
-    }
+  /* direct scene access: index.html#orders */
+  if(location.hash.length>1){
+    var el=document.getElementById(location.hash.slice(1));
+    if(el){document.querySelectorAll('.screen').forEach(function(x){x.classList.remove('on')});el.classList.add('on');window.scrollTo(0,0);}
   }
+  /* segmented control: sliding thumb */
+  function sync(seg){
+    var on=seg.querySelector('button.on'), th=seg.querySelector('.seg-thumb');
+    if(!on||!th)return;
+    th.style.left=on.offsetLeft+'px';
+    th.style.width=on.offsetWidth+'px';
+  }
+  document.querySelectorAll('.seg[data-slide]').forEach(function(seg){
+    seg.addEventListener('click',function(e){
+      var b=e.target.closest('button'); if(!b||!seg.contains(b))return;
+      seg.querySelectorAll('button').forEach(function(x){x.classList.remove('on')});
+      b.classList.add('on'); sync(seg);
+    });
+  });
+  function syncAll(){document.querySelectorAll('.seg[data-slide]').forEach(sync);}
+  syncAll();
+  window.addEventListener('load',syncAll);
+  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(syncAll);
 })();
 </script>
 </body>
